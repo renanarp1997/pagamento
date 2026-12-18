@@ -34,7 +34,7 @@ export function ExportModal({ year, month, data, rates, isOpen, onClose }: Expor
   const [exporting, setExporting] = useState<string | null>(null);
   const [toast, setToast] = useState<{ type: "success" | "error"; message: string } | null>(null);
   const report = useMemo(() => buildExportReport(year, month, data, rates), [year, month, data, rates]);
-  const hasData = report.monthlyWorkedDays > 0;
+  const hasData = report.monthly.pending < report.monthlyTotalDays || report.monthlyTotal > 0;
 
   function showToast(type: "success" | "error", message: string) {
     setToast({ type, message });
@@ -200,14 +200,15 @@ export function ExportModal({ year, month, data, rates, isOpen, onClose }: Expor
 
             <div className="mb-8 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
 
-            <PeriodReport title="Primeira Quinzena" summary={report.first} rates={rates} />
+            <PeriodReport title="Primeira Quinzena" summary={report.first} />
             <div className="my-8 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
-            <PeriodReport title="Segunda Quinzena" summary={report.second} rates={rates} />
+            <PeriodReport title="Segunda Quinzena" summary={report.second} />
 
             <div className="my-8 h-px bg-gradient-to-r from-transparent via-slate-200 to-transparent" />
 
             <div className="rounded-[20px] border border-emerald-100 bg-gradient-to-br from-emerald-50 to-white p-4 shadow-[0_8px_30px_rgba(16,185,129,0.08)] sm:p-6">
               <p className="text-sm font-semibold uppercase tracking-[0.18em] text-emerald-700">💰 Total do mês</p>
+              <p>{report.monthly.workedDays} trabalhados · {report.monthly.absences} faltas · {report.monthly.holidays} feriados · {report.monthly.pending} pendentes · {report.monthly.expected} previstos</p>
               <p className="mt-2 break-words text-3xl font-bold tracking-tight text-emerald-700 sm:text-5xl">{formatCurrency(report.monthlyTotal)}</p>
             </div>
 
@@ -215,8 +216,8 @@ export function ExportModal({ year, month, data, rates, isOpen, onClose }: Expor
               <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">Estatísticas</h3>
               <div className="mt-4 grid gap-4 sm:grid-cols-3">
                 <StatCard
-                  label="Dias trabalhados"
-                  value={`${report.monthlyWorkedDays} / ${report.monthlyTotalDays}`}
+                  label="Presença nos dias previstos"
+                  value={`${report.monthly.attended} / ${report.monthly.expected}`}
                   detail={`${report.monthlyWorkedPercentage}%`}
                   progress={report.monthlyWorkedPercentage}
                 />
@@ -225,11 +226,11 @@ export function ExportModal({ year, month, data, rates, isOpen, onClose }: Expor
               </div>
             </section>
 
-            {report.days.some((entry) => entry.status !== "O") ? (
+            {report.days.some((entry) => entry.status === "V" || entry.status === "M") ? (
               <section className="mt-8">
                 <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">Dias trabalhados</h3>
                 <div className="mt-4 flex flex-wrap gap-2">
-                  {report.days.filter((entry) => entry.status !== "O").map((entry) => (
+                  {report.days.filter((entry) => entry.status === "V" || entry.status === "M").map((entry) => (
                     <span
                       key={`${entry.day}-${entry.status}`}
                       className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-semibold text-slate-700"
@@ -300,21 +301,21 @@ export function ExportModal({ year, month, data, rates, isOpen, onClose }: Expor
                   emoji="🟢"
                   label="Inteiros"
                   count={report.first.fullDays + report.second.fullDays}
-                  total={formatCurrency(report.first.fullTotal + report.second.fullTotal)}
+                  total={formatCurrency(report.monthly.fullTotal)}
                   accent="emerald"
                 />
                 <SummaryMiniCard
                   emoji="🟡"
                   label="Meios"
                   count={report.first.halfDays + report.second.halfDays}
-                  total={formatCurrency(report.first.halfTotal + report.second.halfTotal)}
+                  total={formatCurrency(report.monthly.halfTotal)}
                   accent="amber"
                 />
                 <SummaryMiniCard
                   emoji="⚪"
                   label="Folgas"
                   count={report.first.daysOff + report.second.daysOff}
-                  total={formatCurrency(0)}
+                  total="Folgas registradas"
                   accent="slate"
                 />
               </div>
@@ -391,7 +392,7 @@ async function createReportPng(element: HTMLDivElement) {
   }
 }
 
-function PeriodReport({ title, summary, rates }: { title: string; summary: PeriodSummary; rates: PaymentRates }) {
+function PeriodReport({ title, summary }: { title: string; summary: PeriodSummary }) {
   return (
     <section>
       <h3 className="text-lg font-bold text-slate-950">{title}</h3>
@@ -400,7 +401,7 @@ function PeriodReport({ title, summary, rates }: { title: string; summary: Perio
           emoji="🟢"
           title="Dias inteiros"
           count={summary.fullDays}
-          calculation={`${summary.fullDays} × ${formatCurrency(rates.fullDay)}`}
+          calculation="Valores registrados"
           total={formatCurrency(summary.fullTotal)}
           accent="emerald"
         />
@@ -408,13 +409,14 @@ function PeriodReport({ title, summary, rates }: { title: string; summary: Perio
           emoji="🟡"
           title="Meios períodos"
           count={summary.halfDays}
-          calculation={`${summary.halfDays} × ${formatCurrency(rates.halfDay)}`}
+          calculation="Valores registrados"
           total={formatCurrency(summary.halfTotal)}
           accent="amber"
         />
         <CategoryCard emoji="⚪" title="Folgas" count={summary.daysOff} accent="slate" />
       </div>
-      <div className="mt-5 flex items-center justify-between rounded-[20px] border border-slate-200 bg-slate-50 px-5 py-4">
+      {summary.otherTotal > 0 && <p className="mt-3">Outros pagamentos · {formatCurrency(summary.otherTotal)}</p>}
+      <div className="mt-5 flex flex-wrap items-center justify-between rounded-[20px] border border-slate-200 bg-slate-50 px-5 py-4">
         <p className="text-sm font-semibold text-slate-600">Total da {title.toLowerCase()}</p>
         <p className="text-2xl font-bold text-slate-950">{formatCurrency(summary.total)}</p>
       </div>

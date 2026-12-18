@@ -1,3 +1,4 @@
+import { summarizeMonth } from "../lib/payments.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildAnnualSummary } from "../lib/annual-summary.ts";
@@ -27,7 +28,7 @@ const month: MonthData = {
 test("Undo restaura exatamente o estado anterior à limpeza", () => {
   const previous = structuredClone(month);
   const cleared = clearCalendarDays(month, [1, 2], 2026, 7);
-  assert.equal(cleared.first[1], "O");
+  assert.equal(cleared.first[1], "P");
   assert.equal(cleared.daySettings["2026-07-01"], undefined);
   assert.deepEqual(previous, month);
 });
@@ -103,4 +104,65 @@ test("resumo anual calcula totais, média e extremos", () => {
   assert.equal(summary.average, 200);
   assert.equal(summary.highest?.month, 2);
   assert.equal(summary.lowest?.month, 1);
+});
+
+test("mesclagem conserva tarifas do backup e dias fechados locais", () => {
+  const local = new MemoryStorage();
+  const exported = new MemoryStorage();
+  const key = "payments-2026-07";
+  const settings = {period:"daily", dailyValue:94, halfDayValue:45, periodValue:94, workDaysPerPeriod:1};
+  exported.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  exported.setItem(key, JSON.stringify(month));
+  local.setItem(SETTINGS_KEY, JSON.stringify({...settings,dailyValue:200}));
+  const closed = {"2026-07-02":{fullDay:80,halfDay:40}};
+  local.setItem(key, JSON.stringify({first:{2:"V"},second:{},daySettings:{},closed}));
+  importBackup(local, migrateBackup(createBackup(exported)), "merge");
+  const data = JSON.parse(local.getItem(key)!);
+  assert.deepEqual(data.closed,closed);
+  assert.equal(summarizeMonth(data,{fullDay:200,halfDay:100},2026,7).monthlyTotal,174);
+});
+
+test("backup corrompido não deve substituir os registros", () => {
+  assert.throws(()=>migrateBackup({application:"One Blond",calendarEntries:[{}]}));
+  assert.throws(()=>migrateBackup({application:"One Blond",backupVersion:999}));
+});
+
+test("importação rejeita chave repetida, data fora do mês, valor negativo e histórico inválido", () => {
+  const storage = new MemoryStorage();
+  storage.setItem("payments-2026-07",JSON.stringify(month));
+  const backup = createBackup(storage);
+  assert.throws(()=>migrateBackup({...backup,history:[null]}));
+  assert.throws(()=>migrateBackup({...backup,calendarEntries:[...backup.calendarEntries,...backup.calendarEntries]}));
+  backup.calendarEntries[0].data.second[32]="V";
+  assert.throws(()=>migrateBackup(backup));
+  delete backup.calendarEntries[0].data.second[32];
+  backup.calendarEntries[0].data.daySettings["2026-07-01"].valueOverride={type:"final_value",value:-1};
+  assert.throws(()=>migrateBackup(backup));
+});
+
+test("mesclar duas vezes não duplica versões nem altera pagamento local de feriado", () => {
+  const local = new MemoryStorage();
+  const imported = new MemoryStorage();
+  const key="payments-2026-07";
+  local.setItem(key,JSON.stringify(month));
+  const data=structuredClone(month);
+  data.daySettings["2026-07-16"].holiday!.paymentType="double";
+  imported.setItem(key,JSON.stringify(data));
+  imported.setItem("quinzena-payment-history-v1",JSON.stringify([{id:"v1",year:2026,month:7,createdAt:new Date().toISOString(),action:"Registro",before:data}]));
+  const backup=migrateBackup(createBackup(imported));
+  importBackup(local,backup,"merge");
+  importBackup(local,backup,"merge");
+  const result=createBackup(local);
+  assert.equal(result.history.length,1);
+  assert.equal(result.calendarEntries[0].data.daySettings["2026-07-16"].holiday?.paymentType,"unpaid");
+});
+
+test("falha por falta de espaço durante substituição recupera dados anteriores", () => {
+  const local = new MemoryStorage();
+  local.setItem("payments-2026-07",JSON.stringify(month));
+  const before = local.getItem("payments-2026-07");
+  const write = local.setItem.bind(local);
+  local.setItem=(key,value)=>{if(key==="quinzena-payment-history-v1")throw Error("quota"); write(key,value)};
+  assert.throws(()=>importBackup(local,createBackup(new MemoryStorage()),"replace"));
+  assert.equal(local.getItem("payments-2026-07"),before);
 });

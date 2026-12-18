@@ -9,33 +9,24 @@ import { buildAnnualSummary } from "@/lib/annual-summary";
 import { MONTHS } from "@/lib/constants";
 import { formatCurrency } from "@/lib/format";
 import { summarizeMonth } from "@/lib/payments";
-import { usePaymentHistory } from "@/hooks/usePaymentHistory";
 
 export default function AnnualPage() {
   const saved = useSavedMonths();
   const { rates } = usePaymentSettings();
-  const { entries } = usePaymentHistory();
-  const years = [...new Set(saved.map((item) => item.year))].sort((a, b) => b - a);
+  const years = [...new Set([new Date().getFullYear(), ...saved.map((item) => item.year)])].sort((a, b) => b - a);
   const [year, setYear] = useState(years[0] ?? new Date().getFullYear());
   const summary = useMemo(() => {
-    const historical = new Map<number, (typeof entries)[number]>();
-    entries.filter((entry) => entry.year === year && entry.summary).forEach((entry) => {
-      if (!historical.has(entry.month)) historical.set(entry.month, entry);
-    });
-    return buildAnnualSummary(saved.filter((item) => item.year === year).map((item) => {
-    const snapshot = historical.get(item.month)?.summary;
-    if (snapshot) return { month: item.month, ...snapshot };
+    return buildAnnualSummary(saved.filter(item => item.year === year).map(item => {
     const calculated = summarizeMonth(item.data, rates, item.year, item.month);
-    const configurations = Object.values(item.data.daySettings);
     return {
       month: item.month,
       total: calculated.monthlyTotal,
       workedDays: calculated.first.workedDays + calculated.second.workedDays,
-      absences: configurations.filter((configuration) => configuration.workStatus === "absence").length,
-      holidays: configurations.filter((configuration) => configuration.holiday?.isHoliday).length
+      absences: calculated.monthly.absences,
+      holidays: calculated.monthly.holidays
     };
   }));
-  }, [entries, rates, saved, year]);
+  }, [rates, saved, year]);
   const maximum = Math.max(1, ...summary.months.map((month) => month.total));
 
   return (
@@ -57,8 +48,8 @@ export default function AnnualPage() {
           <Metric label="Faltas / feriados" value={`${summary.absences} / ${summary.holidays}`} />
         </div>
         <section className="rounded-3xl border border-slate-200 bg-white/95 p-5 shadow-soft dark:border-slate-800 dark:bg-slate-900/95 sm:p-7">
-          <div className="-mx-2 overflow-x-auto px-2 pb-2">
-          <div className="grid h-64 min-w-[640px] grid-cols-12 items-end gap-2" role="img" aria-label={`Gráfico de pagamentos de ${year}`}>
+          <div tabIndex={0} role="region" aria-label="Pagamentos por mês" className="-mx-2 overflow-x-auto px-2 pb-2 focus-visible:ring-2 focus-visible:ring-teal-600">
+          <div className="grid h-64 min-w-[640px] grid-cols-12 items-end gap-2" role="img" aria-label={`Pagamentos de ${year}. ` + summary.months.map(item => MONTHS[item.month - 1] + " " + formatCurrency(item.total)).join(". ")}>
             {Array.from({ length: 12 }, (_, index) => {
               const item = summary.months.find((month) => month.month === index + 1);
               const height = item ? Math.max(3, item.total / maximum * 100) : 2;

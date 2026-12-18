@@ -2,21 +2,20 @@
 
 import { WEEKDAY_NAMES } from "@/lib/date";
 import { formatCurrency } from "@/lib/format";
-import type { PaymentRates, PeriodSummary } from "@/types/payment";
+import type { PeriodSummary } from "@/types/payment";
 
 type SummaryCardProps = {
   summary: PeriodSummary;
-  rates: PaymentRates;
   weeklyCounts?: number[];
   className?: string;
 };
 
-export function SummaryCard({ summary, rates, weeklyCounts = [0, 0, 0, 0, 0, 0, 0], className = "" }: SummaryCardProps) {
+export function SummaryCard({ summary, weeklyCounts = [0, 0, 0, 0, 0, 0, 0], className = "" }: SummaryCardProps) {
   return (
     <aside className={`rounded-[28px] border border-slate-200/80 bg-white/95 p-5 shadow-[0_20px_60px_rgba(15,23,42,0.08)] backdrop-blur dark:border-slate-800 dark:bg-slate-900/95 ${className}`}>
       <div className="flex items-start justify-between gap-4">
         <div>
-          <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">Resumo da quinzena</p>
+          <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">Resumo do período</p>
           <p className="mt-2 text-3xl font-black tracking-tight text-slate-950 dark:text-white">{formatCurrency(summary.total)}</p>
         </div>
         <div className="rounded-2xl bg-teal-50 px-3 py-2 text-right text-sm font-bold text-teal-700 dark:bg-teal-400/10 dark:text-teal-200">{summary.workedPercentage}%</div>
@@ -24,20 +23,21 @@ export function SummaryCard({ summary, rates, weeklyCounts = [0, 0, 0, 0, 0, 0, 
 
       <div className="mt-5 grid grid-cols-3 gap-2">
         <Metric icon="📅" label="Dias" value={`${summary.workedDays}/${summary.totalDays}`} tone="slate" />
-        <Metric icon="📈" label="Aproveitamento" value={`${summary.workedPercentage}%`} tone="emerald" />
+        <Metric icon="📈" label="Presença" value={`${summary.workedPercentage}%`} tone="emerald" />
         <Metric icon="💵" label="Média/dia" value={formatCurrency(summary.averagePerWorkedDay)} tone="amber" />
       </div>
 
       <div className="mt-5 space-y-3">
-        <PaymentBar label="Dias inteiros" count={summary.fullDays} max={summary.totalDays} detail={`${summary.fullDays} × ${formatCurrency(rates.fullDay)}`} total={formatCurrency(summary.fullTotal)} tone="emerald" />
-        <PaymentBar label="Meios períodos" count={summary.halfDays} max={summary.totalDays} detail={`${summary.halfDays} × ${formatCurrency(rates.halfDay)}`} total={formatCurrency(summary.halfTotal)} tone="amber" />
+        {summary.otherTotal > 0 && <p className="text-sm font-bold">Outros pagamentos · {formatCurrency(summary.otherTotal)}</p>}
+        <PaymentBar label="Dias inteiros" count={summary.fullDays} max={Math.max(summary.expected, summary.workedDays)} detail="Valores registrados" total={formatCurrency(summary.fullTotal)} tone="emerald" />
+        <PaymentBar label="Meios períodos" count={summary.halfDays} max={Math.max(summary.expected, summary.workedDays)} detail="Valores registrados" total={formatCurrency(summary.halfTotal)} tone="amber" />
       </div>
 
       <div className="mt-5 rounded-2xl bg-slate-50 p-4 dark:bg-slate-950/70">
         <div className="flex items-end justify-between gap-3">
           <div>
             <p className="text-xs font-bold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">Progresso</p>
-            <p className="mt-1 text-sm font-black text-slate-950 dark:text-white">{summary.workedDays} de {summary.totalDays} dias</p>
+            <p className="mt-1 text-sm font-black text-slate-950 dark:text-white">{summary.attended} de {summary.expected} previstos</p>
           </div>
           <p className="text-xl font-black text-teal-700 dark:text-teal-300">{summary.workedPercentage}%</p>
         </div>
@@ -47,7 +47,7 @@ export function SummaryCard({ summary, rates, weeklyCounts = [0, 0, 0, 0, 0, 0, 
       </div>
 
       <div className="mt-5 border-t border-slate-200 pt-5 dark:border-slate-800">
-        <p className="text-xs font-black uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">Dias trabalhados por semana</p>
+        <p className="text-xs font-black uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">Trabalho por dia da semana</p>
         <div className="mt-3 space-y-2">
           {weeklyCounts.map((count, index) => (
             <div key={WEEKDAY_NAMES[index]} className="flex items-center justify-between gap-3 text-sm font-semibold">
@@ -70,8 +70,8 @@ function Metric({ icon, label, value, tone }: { icon: string; label: string; val
   return (
     <div className={`min-w-0 rounded-2xl p-3 ${tones[tone]}`}>
       <p className="text-base">{icon}</p>
-      <p className="mt-2 truncate text-[9px] font-bold uppercase tracking-wide">{label}</p>
-      <p className="mt-1 truncate text-base font-black">{value}</p>
+      <p className="mt-2 break-words text-[10px] font-bold uppercase tracking-wide">{label}</p>
+      <p className="mt-1 break-words text-sm font-black">{value}</p>
     </div>
   );
 }

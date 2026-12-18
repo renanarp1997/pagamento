@@ -1,3 +1,4 @@
+import { cents } from "./day-value.ts";
 export type AnnualMonthSnapshot = {
   month: number;
   total: number;
@@ -8,12 +9,12 @@ export type AnnualMonthSnapshot = {
 
 export function buildAnnualSummary(months: AnnualMonthSnapshot[]) {
   const ordered = [...months].sort((a, b) => a.month - b.month);
-  const total = ordered.reduce((sum, month) => sum + month.total, 0);
-  const monthsWithData = ordered.filter((month) => month.workedDays > 0 || month.total > 0);
+  const total = ordered.reduce((sum, month) => sum + cents(month.total), 0) / 100;
+  const monthsWithData = ordered.filter((month) => month.workedDays > 0 || month.total > 0 || month.absences > 0);
   return {
     months: ordered,
     total,
-    average: monthsWithData.length ? total / monthsWithData.length : 0,
+    average: monthsWithData.length ? Math.round(cents(total) / monthsWithData.length) / 100 : 0,
     highest: monthsWithData.reduce<AnnualMonthSnapshot | null>((best, month) => !best || month.total > best.total ? month : best, null),
     lowest: monthsWithData.reduce<AnnualMonthSnapshot | null>((best, month) => !best || month.total < best.total ? month : best, null),
     workedDays: ordered.reduce((sum, month) => sum + month.workedDays, 0),

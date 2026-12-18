@@ -78,7 +78,7 @@ function drawHero(pdf: Pdf, report: ExportReport, y: number) {
   card(pdf, M, y, CONTENT_W, 35, C.greenSoft);
   label(pdf, "TOTAL DO MÊS", M + 8, y + 9, C.green);
   text(pdf, formatCurrency(report.monthlyTotal), M + 8, y + 23, 25, "bold", C.green);
-  text(pdf, `${report.monthlyWorkedDays} dias trabalhados de ${report.monthlyTotalDays}`, 194, y + 13, 9, "bold", C.ink, "right");
+  text(pdf, `${report.monthly.attended} de ${report.monthly.expected} dias previstos`, 194, y + 13, 9, "bold", C.ink, "right");
   text(pdf, `${report.monthlyWorkedPercentage}%`, 194, y + 22, 14, "bold", C.green, "right");
   progress(pdf, 126, y + 27, 68, report.monthlyWorkedPercentage, C.green);
 }
@@ -89,9 +89,9 @@ function drawSummaryCards(pdf: Pdf, report: ExportReport, y: number) {
   const half = report.first.halfDays + report.second.halfDays;
   const off = report.first.daysOff + report.second.daysOff;
   const cards = [
-    { title: "Dias inteiros", value: String(full), detail: `${full} × ${formatCurrency(report.rates.fullDay)}`, total: formatCurrency(full * report.rates.fullDay), tone: C.green },
-    { title: "Meios períodos", value: String(half), detail: `${half} × ${formatCurrency(report.rates.halfDay)}`, total: formatCurrency(half * report.rates.halfDay), tone: C.yellow },
-    { title: "Dias de folga", value: String(off), detail: "Sem remuneração", total: "R$ 0", tone: C.muted },
+    { title: "Dias inteiros", value: String(full), detail: `${full} inteiros`, total: formatCurrency(report.monthly.fullTotal), tone: C.green },
+    { title: "Meios períodos", value: String(half), detail: `${half} meios`, total: formatCurrency(report.monthly.halfTotal), tone: C.yellow },
+    { title: "Dias de folga", value: String(off), detail: "Folgas registradas", total: "", tone: C.muted },
     { title: "Média diária", value: formatCurrency(report.monthlyAvgPerWorkedDay), detail: "Por dia trabalhado", total: "", tone: C.ink }
   ];
   const gap = 3;
@@ -121,7 +121,7 @@ function drawPeriodCards(pdf: Pdf, report: ExportReport, y: number) {
     text(pdf, period.name, x + 7, y + 20, 11, "bold", C.ink);
     text(pdf, formatCurrency(period.summary.total), x + w - 7, y + 20, 12, "bold", C.green, "right");
     const items = [
-      ["Trabalhados", `${period.summary.workedDays}/${period.summary.totalDays}`],
+      ["Trabalhados", String(period.summary.workedDays)],
       ["Inteiros", String(period.summary.fullDays)],
       ["Meios", String(period.summary.halfDays)],
       ["Folgas", String(period.summary.daysOff)]
@@ -138,7 +138,7 @@ function drawPeriodCards(pdf: Pdf, report: ExportReport, y: number) {
 }
 
 function drawCalendar(pdf: Pdf, report: ExportReport, y: number) {
-  drawSectionHeading(pdf, "Calendário do mês", "Verde: inteiro  •  Amarelo: meio período  •  Cinza: folga", y);
+  drawSectionHeading(pdf, "Calendário do mês", "Verde: inteiro  •  Amarelo: meio período  •  Cinza: sem trabalho", y);
   const cellW = CONTENT_W / 7;
   const cellH = 10.5;
   const startDay = new Date(report.year, report.month - 1, 1).getDay();
@@ -186,9 +186,9 @@ function drawPaymentBreakdown(pdf: Pdf, report: ExportReport, y: number) {
   card(pdf, M, y, CONTENT_W, 55);
   text(pdf, "Composição do pagamento", M + 8, y + 11, 11, "bold", C.ink);
   [
-    ["Dias inteiros", `${full} × ${formatCurrency(report.rates.fullDay)}`, formatCurrency(full * report.rates.fullDay)],
-    ["Meios períodos", `${half} × ${formatCurrency(report.rates.halfDay)}`, formatCurrency(half * report.rates.halfDay)],
-    ["Folgas", `${off} × R$ 0`, "R$ 0"]
+    ["Dias inteiros", `${full} inteiros`, formatCurrency(report.monthly.fullTotal)],
+    ["Meios períodos", `${half} meios`, formatCurrency(report.monthly.halfTotal)],
+    ["Outros pagamentos", `${off} folgas e demais registros`, formatCurrency(report.monthly.otherTotal)]
   ].forEach((row, index) => {
     const ry = y + 22 + index * 8;
     text(pdf, row[0], M + 8, ry, 8, "normal", C.muted);
@@ -253,7 +253,7 @@ function drawDistribution(pdf: Pdf, x: number, y: number, w: number, h: number, 
   const values = [
     ["Inteiros", report.first.fullDays + report.second.fullDays, C.green],
     ["Meios", report.first.halfDays + report.second.halfDays, C.yellow],
-    ["Folgas", report.first.daysOff + report.second.daysOff, C.muted]
+    ["Sem trabalho", report.monthlyTotalDays - report.monthlyWorkedDays, C.muted]
   ] as const;
   let start = 0;
   values.forEach((item) => {
@@ -292,11 +292,11 @@ function drawInsights(pdf: Pdf, report: ExportReport, stats: Statistics, y: numb
   const names = ["domingos", "segundas", "terças", "quartas", "quintas", "sextas", "sábados"];
   const higherPeriod = report.second.total > report.first.total ? "segunda" : report.second.total < report.first.total ? "primeira" : null;
   const insights = [
-    `Você trabalhou em ${report.monthlyWorkedPercentage}% dos dias deste mês.`,
+    `Você trabalhou em ${report.monthlyWorkedPercentage}% dos dias previstos.`,
     higherPeriod ? `A ${higherPeriod} quinzena gerou a maior receita do período.` : "As duas quinzenas geraram a mesma receita.",
-    `${names[bestDay][0].toUpperCase()}${names[bestDay].slice(1)} foram os dias mais frequentes de trabalho.`,
+    !report.monthlyWorkedDays ? "Nenhum dia trabalhado." : `${names[bestDay][0].toUpperCase()}${names[bestDay].slice(1)} foram os dias mais frequentes de trabalho.`,
     `A renda média por dia trabalhado foi de ${formatCurrency(report.monthlyAvgPerWorkedDay)}.`,
-    report.monthlyWorkedPercentage >= 50 ? "A produtividade mensal ficou acima de 50%." : "A produtividade mensal ficou abaixo de 50%."
+    report.monthlyWorkedPercentage >= 50 ? "A produtividade mensal foi de pelo menos 50%." : "A produtividade mensal ficou abaixo de 50%."
   ];
   insights.forEach((insight, index) => {
     const iy = y + index * 15;
@@ -312,7 +312,7 @@ function drawMethodology(pdf: Pdf, report: ExportReport, y: number) {
   text(pdf, "Sobre este relatório", M + 8, y + 11, 11, "bold", C.ink);
   const copy = [
     "Este documento consolida os registros do calendário do One Blond.",
-    `Dias inteiros são calculados a ${formatCurrency(report.rates.fullDay)}; meios períodos, a ${formatCurrency(report.rates.halfDay)}; folgas não geram remuneração.`,
+    `Faltas: ${report.monthly.absences} • Feriados: ${report.monthly.holidays} • Pendentes: ${report.monthly.pending} • Dias previstos: ${report.monthly.expected}`,
     "Percentuais e médias são derivados exclusivamente dos dados registrados no mês selecionado.",
     "Revise os lançamentos antes de utilizar este relatório para fins contábeis."
   ];
@@ -326,14 +326,14 @@ function calculateStatistics(report: ExportReport) {
   let work = 0;
   let rest = 0;
   report.days.forEach((day) => {
-    const worked = day.status !== "O";
+    const worked = day.status === "V" || day.status === "M";
     if (worked) {
       weekdayCounts[new Date(report.year, report.month - 1, day.day).getDay()] += 1;
       work += 1;
       rest = 0;
       longestWork = Math.max(longestWork, work);
     } else {
-      rest += 1;
+      rest = day.statusLabel === "Folga" ? rest + 1 : 0;
       work = 0;
       longestBreak = Math.max(longestBreak, rest);
     }

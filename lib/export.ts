@@ -1,8 +1,7 @@
-import { MONTHS, STATUS_LABELS } from "@/lib/constants";
-import { formatMonthYear, getPeriodDays, WEEKDAY_ABBR } from "@/lib/date";
-import { formatCurrency } from "@/lib/format";
-import { calculateDayValue, summarizeMonth } from "@/lib/payments";
-import { getBrazilianHoliday, toIsoDate } from "@/lib/holidays";
+import { MONTHS, STATUS_LABELS, paymentLabels } from "./constants.ts";
+import { formatMonthYear, WEEKDAY_ABBR } from "./date.ts";
+import { formatCurrency } from "./format.ts";
+import { summarizeMonth } from "./payments.ts";
 import type { DayStatus, MonthData, PaymentRates, PeriodSummary } from "@/types/payment";
 
 export type DayEntry = {
@@ -10,7 +9,7 @@ export type DayEntry = {
   date: string;
   weekday: string;
   status: DayStatus;
-  statusLabel: "Inteiro" | "Meio" | "Folga";
+  statusLabel: string;
   value: number;
   emoji: string;
   details?: string[];
@@ -24,6 +23,7 @@ export type ExportReport = {
   rates: PaymentRates;
   first: PeriodSummary;
   second: PeriodSummary;
+  monthly: PeriodSummary;
   monthlyTotal: number;
   monthlyWorkedDays: number;
   monthlyTotalDays: number;
@@ -34,6 +34,7 @@ export type ExportReport = {
 };
 
 const CSV_STATUS: Record<DayStatus, DayEntry["statusLabel"]> = {
+  P: "Pendente",
   V: "Inteiro",
   M: "Meio",
   O: "Folga"
@@ -55,25 +56,17 @@ export function buildExportReport(year: number, month: number, data: MonthData, 
     monthlyTotal: summary.monthlyTotal,
     monthlyWorkedDays,
     monthlyTotalDays,
-    monthlyWorkedPercentage: monthlyTotalDays === 0 ? 0 : Math.round((monthlyWorkedDays / monthlyTotalDays) * 100),
-    monthlyAvgPerWorkedDay: monthlyWorkedDays === 0 ? 0 : summary.monthlyTotal / monthlyWorkedDays,
-    monthlyAvgPerCalendarDay: monthlyTotalDays === 0 ? 0 : summary.monthlyTotal / monthlyTotalDays,
-    days: buildDayEntries(year, month, data, rates)
-  };
-}
-
-function buildDayEntries(year: number, month: number, data: MonthData, rates: PaymentRates): DayEntry[] {
-  return (["first", "second"] as const).flatMap((period) =>
-    getPeriodDays(year, month, period).map((day) => {
-      const status = data[period][day] ?? "O";
-      const iso = toIsoDate(year, month, day);
-      const configuration = data.daySettings[iso];
-      const automaticHoliday = getBrazilianHoliday(year, month, day);
+    monthly: summary.monthly,
+    monthlyWorkedPercentage: summary.monthly.workedPercentage,
+    monthlyAvgPerWorkedDay: summary.monthly.averagePerWorkedDay,
+    monthlyAvgPerCalendarDay: summary.monthly.averagePerCalendarDay,
+    days: summary.entries.map(({status, value, configuration, holiday, absence}, index) => {
+      const day = index + 1;
       const details = [
         configuration?.observation ? `Observação: ${configuration.observation}` : "",
-        configuration?.workStatus === "absence" ? `Falta${configuration.absence?.reason ? ` — Motivo: ${configuration.absence.reason}` : ""}` : "",
-        automaticHoliday || configuration?.holiday?.isHoliday ? `Feriado: ${configuration?.holiday?.name ?? automaticHoliday?.name}${configuration?.holiday ? ` — Pagamento: ${configuration.holiday.paymentType}` : ""}` : "",
-        configuration?.valueOverride ? `Alteração: ${configuration.valueOverride.type} ${configuration.valueOverride.value ?? 0}` : ""
+        absence ? `Falta${configuration?.absence?.reason ? ` — Motivo: ${configuration.absence.reason}` : ""}` : "",
+        holiday ? "Feriado: " + (holiday.name ?? "Local") + " — " + (holiday.workedStatus === "pending" ? "Pendente" : paymentLabels[holiday.paymentType]) : "",
+        configuration?.valueOverride ? `Alteração: ${paymentLabels[configuration.valueOverride.type]} ${configuration.valueOverride.value ?? 0}` : ""
       ].filter(Boolean);
 
       return {
@@ -81,13 +74,13 @@ function buildDayEntries(year: number, month: number, data: MonthData, rates: Pa
         date: `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`,
         weekday: WEEKDAY_ABBR[new Date(year, month - 1, day).getDay()],
         status,
-        statusLabel: CSV_STATUS[status],
-        value: calculateDayValue(status, configuration, rates),
-        emoji: status === "V" ? "🟢" : status === "M" ? "🟡" : "⚪"
-        ,details
+        statusLabel: absence ? "Falta" : holiday?.workedStatus === "not_worked" ? "Feriado não trabalhado" : CSV_STATUS[status],
+        value,
+        emoji: status === "V" ? "🟢" : status === "M" ? "🟡" : "⚪",
+        details
       };
     })
-  );
+  };
 }
 
 export function buildCopyText(report: ExportReport) {
@@ -139,6 +132,15 @@ export function buildCsvContent(report: ExportReport) {
     ["Total de folgas", "", "", "", "", daysOff],
     ["Total da 1ª quinzena", "", "", "", "", formatCsvNumber(report.first.total)],
     ["Total da 2ª quinzena", "", "", "", "", formatCsvNumber(report.second.total)],
+    ["Faltas", "", "", "", "", report.monthly.absences],
+    ["Feriados", "", "", "", "", report.monthly.holidays],
+    ["Pendentes", "", "", "", "", report.monthly.pending],
+    ["Dias trabalhados", "", "", "", "", report.monthlyWorkedDays],
+    ["Dias previstos", "", "", "", "", report.monthly.expected],
+    ["Presenças na escala", "", "", "", "", report.monthly.attended],
+    ["Aproveitamento", "", "", "", "", report.monthlyWorkedPercentage + "%"],
+    ["Outros pagamentos", "", "", "", "", formatCsvNumber(report.monthly.otherTotal)],
+    ["Média por dia trabalhado", "", "", "", "", formatCsvNumber(report.monthlyAvgPerWorkedDay)],
     ["Total geral", "", "", "", "", formatCsvNumber(report.monthlyTotal)]
   ];
 

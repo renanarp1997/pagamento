@@ -10,7 +10,7 @@ type MonthSelectorProps = {
 };
 
 export function MonthSelector({ month, year, onMonthChange, onYearChange }: MonthSelectorProps) {
-  const years = Array.from({ length: 9 }, (_, index) => 2026 + index);
+  const years = Array.from({ length: 41 }, (_, index) => year - 20 + index);
 
   return (
     <div className="grid gap-3 sm:grid-cols-2">

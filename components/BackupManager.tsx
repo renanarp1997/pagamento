@@ -38,7 +38,12 @@ export function BackupManager() {
   function apply(mode: "merge" | "replace") {
     if (!pending) return;
     if (mode === "replace" && !window.confirm("Substituir tudo? Os dados atuais do One Blond serão removidos antes da restauração.")) return;
-    importBackup(window.localStorage, pending, mode);
+    try { importBackup(window.localStorage, pending, mode); } catch {
+      setMessage("Não foi possível restaurar o backup. Verifique o espaço disponível.");
+      return;
+    }
+    window.dispatchEvent(new Event("quinzena-payment-settings-change"));
+    window.dispatchEvent(new Event("quinzena-theme-change"));
     window.dispatchEvent(new Event(PAYMENT_STORAGE_EVENT));
     window.dispatchEvent(new Event(PAYMENT_HISTORY_EVENT));
     setPending(null);
@@ -54,7 +59,7 @@ export function BackupManager() {
       <div className="mt-5 grid gap-3 sm:grid-cols-2">
         <button type="button" onClick={exportBackup} className="min-h-12 rounded-xl bg-slate-950 px-5 font-black text-white dark:bg-white dark:text-slate-950">Exportar Backup</button>
         <button type="button" onClick={() => inputRef.current?.click()} className="min-h-12 rounded-xl border border-slate-200 px-5 font-black dark:border-slate-700">Importar Backup</button>
-        <input ref={inputRef} type="file" accept="application/json,.json" className="sr-only" onChange={(event) => void selectFile(event.target.files?.[0])} />
+        <input ref={inputRef} type="file" aria-label="Selecionar arquivo de backup" tabIndex={-1} accept="application/json,.json" className="sr-only" onChange={(event) => void selectFile(event.target.files?.[0])} />
       </div>
       {message ? <p role="status" className="mt-4 text-sm font-bold text-teal-700 dark:text-teal-300">{message}</p> : null}
       {pending ? (

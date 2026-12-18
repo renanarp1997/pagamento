@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AppShell } from "@/components/AppShell";
 import { OnboardingScreen } from "@/components/OnboardingScreen";
 import { DayCard } from "@/components/DayCard";
@@ -13,43 +13,71 @@ import { SummaryCard } from "@/components/SummaryCard";
 import { ConfirmClearModal } from "@/components/ConfirmClearModal";
 import { UndoToast } from "@/components/UndoToast";
 import { BulkEditModal } from "@/components/BulkEditModal";
-import { getCalendarLeadingBlanks, getDaysInMonth, getPeriodDays, getWeekdayIndex, WEEKDAY_ABBR, WEEKDAY_NAMES } from "@/lib/date";
+import { getVisibleDays, calendarDate, getCalendarLeadingBlanks, getWeekdayIndex, WEEKDAY_ABBR, WEEKDAY_NAMES } from "@/lib/date";
 import { formatCurrency } from "@/lib/format";
-import { getBrazilianHoliday, toIsoDate } from "@/lib/holidays";
-import { summarizeConfiguredPeriod } from "@/lib/payments";
+import { getNextQuickStatus, nextHolidayStatus } from "@/lib/day-value";
+import { resolveDay, summarizeDays } from "@/lib/payments";
 import { useMonthPayment } from "@/hooks/useMonthPayment";
 import { usePaymentSettings } from "@/hooks/usePaymentSettings";
 import type { DayStatus, PaymentPeriod, Period, UndoAction } from "@/types/payment";
 
 export default function CalculatorPage() {
   const today = new Date();
-  const [month, setMonth] = useState(today.getMonth() + 1);
-  const [year, setYear] = useState(today.getFullYear());
-  const [period, setPeriod] = useState<Period>(today.getDate() <= 15 ? "first" : "second");
-  const [weekIndex, setWeekIndex] = useState(Math.floor((today.getDate() + new Date(today.getFullYear(), today.getMonth(), 1).getDay() - 1) / 7));
+  const [initial] = useState(() => typeof window === "undefined" ? [] : sessionStorage.getItem("one-period")?.split("-") ?? []);
+  const [month, setMonth] = useState(Number(initial[1]) || today.getMonth() + 1);
+  const [year, setYear] = useState(Number(initial[0]) || today.getFullYear());
+  const [period, setPeriod] = useState<Period>(initial[2] === "first" || initial[2] === "second" ? initial[2] : today.getDate() <= 15 ? "first" : "second");
+  const [weekIndex, setWeekIndex] = useState(() => typeof window !== "undefined" && sessionStorage.getItem("one-week") !== null ? Number(sessionStorage.getItem("one-week")) : Math.floor((today.getDate() + new Date(today.getFullYear(), today.getMonth(), 1).getDay() - 1) / 7));
   const [exportOpen, setExportOpen] = useState(false);
   const [configuredDay, setConfiguredDay] = useState<number | null>(null);
   const [pendingClear, setPendingClear] = useState<{ days: number[]; label: string } | null>(null);
-  const [undoAction, setUndoAction] = useState<UndoAction | null>(null);
+  const [undoAction, setUndoAction] = useState<UndoAction[] | null>(null);
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedDays, setSelectedDays] = useState<number[]>([]);
   const [bulkOpen, setBulkOpen] = useState(false);
   const configurationTrigger = useRef<HTMLButtonElement | null>(null);
-  const { data, cycleDay, setDays, clearRange, undoClear, saveDayConfiguration, updateManyDays, duplicatePreviousMonth } = useMonthPayment(year, month);
+  const main = useMonthPayment(year, month);
+  const prev = shiftMonth(year, month, -1);
+  const next = shiftMonth(year, month, 1);
+  const previous = useMonthPayment(prev.year, prev.month);
+  const following = useMonthPayment(next.year, next.month);
+  const { data, duplicatePreviousMonth } = main;
   const { settings, rates, isReady, isConfigured, save } = usePaymentSettings();
+  useEffect(() => {
+    sessionStorage.setItem("one-period", [year, String(month).padStart(2, "0"), period].join("-"));
+    sessionStorage.setItem("one-week", String(weekIndex));
+  }, [year, month, period, weekIndex]);
 
   const days = useMemo(() => getVisibleDays(year, month, settings.period, period, weekIndex), [month, period, settings.period, weekIndex, year]);
-  const periodData = useMemo(() => Object.fromEntries(days.map((day) => [day, day <= 15 ? data.first[day] : data.second[day]])), [data, days]);
-  const summary = useMemo(() => summarizeConfiguredPeriod(year, month, days, periodData, data.daySettings, rates), [data.daySettings, days, month, periodData, rates, year]);
-  const leadingBlanks = useMemo(() => getCalendarLeadingBlanks(year, month, days[0] ?? 1), [days, month, year]);
-  const weeklyCounts = useMemo(() => getWorkedByWeekday(year, month, periodData), [month, periodData, year]);
-
+  function lookup(offset: number) {
+    const date = calendarDate(year, month, offset);
+    const owner = offset < 1 ? previous : date.month === month ? main : following;
+    const entry = resolveDay(date.year, date.month, date.day, owner.data, rates);
+    return { ...entry, ...date, offset, owner, closed: Boolean(owner.data.closed?.[entry.iso]) };
+  }
+  const entries = days.map(lookup);
+  const selected = configuredDay !== null ? lookup(configuredDay) : null;
+  const periodData = Object.fromEntries(entries.map(entry => [entry.offset, entry.status]));
+  const summary = summarizeDays(entries);
+  const leadingBlanks = getCalendarLeadingBlanks(year, month, days[0]);
+  const weeklyCounts = getWorkedByWeekday(year, month, periodData);
+  const locked = entries.every(entry => entry.closed);
+  const displayRates = entries[0].rates;
+  const mixed = entries.some(e => e.rates.fullDay !== displayRates.fullDay || e.rates.halfDay !== displayRates.halfDay);
+  function grouped(offsets: number[], includeClosed = false) {
+    return [previous, main, following].map(owner => {
+      const records = entries.filter(e => e.owner === owner && offsets.includes(e.offset) && (includeClosed || !e.closed));
+      return { owner, dates: records.map(e => e.iso), numbers: records.map(e => e.day) };
+    }).filter(group => group.numbers.length);
+  }
+  function resetSelection() {
+    setSelectedDays([]);
+    setSelectionMode(false);
+    setUndoAction(null);
+  }
   function setVisibleDays(status: DayStatus, filter?: (day: number) => boolean) {
-    const selected = filter ? days.filter(filter) : days;
-    const first = selected.filter((day) => day <= 15);
-    const second = selected.filter((day) => day > 15);
-    if (first.length) setDays("first", first, status);
-    if (second.length) setDays("second", second, status);
+    const available = entries.filter(e => !e.absence && (!e.holiday || (!filter && e.status === "P")) && (!filter || filter(e.offset)));
+    for (const { owner, numbers } of grouped(available.map(e => e.offset))) owner.updateManyDays(numbers, { status, includeHolidays: !filter });
   }
 
   function markWeekdayAsFull(weekday: number) {
@@ -58,16 +86,12 @@ export default function CalculatorPage() {
   }
 
   function moveInterval(direction: -1 | 1) {
+    resetSelection();
     if (settings.period === "weekly") {
-      const count = getWeekCount(year, month);
-      const next = weekIndex + direction;
-      if (next < 0) {
-        const previous = shiftMonth(year, month, -1);
-        setYear(previous.year); setMonth(previous.month); setWeekIndex(getWeekCount(previous.year, previous.month) - 1);
-      } else if (next >= count) {
-        const following = shiftMonth(year, month, 1);
-        setYear(following.year); setMonth(following.month); setWeekIndex(0);
-      } else setWeekIndex(next);
+      const middle = new Date(year, month - 1, days[3] + direction * 7);
+      setYear(middle.getFullYear());
+      setMonth(middle.getMonth() + 1);
+      setWeekIndex(Math.floor((middle.getDate() - 1 + new Date(middle.getFullYear(), middle.getMonth(), 1).getDay()) / 7));
     } else if (settings.period === "fortnightly") {
       if ((period === "first" && direction === 1) || (period === "second" && direction === -1)) {
         setPeriod(period === "first" ? "second" : "first");
@@ -106,13 +130,13 @@ export default function CalculatorPage() {
             <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-teal-400/20 blur-3xl" />
             <div className="flex flex-col gap-5 min-[460px]:flex-row min-[460px]:items-end min-[460px]:justify-between">
               <div className="relative min-w-0">
-                <p className="text-sm font-bold text-slate-400 dark:text-slate-500">Você irá receber</p>
+                <p className="text-sm font-bold text-slate-200 dark:text-slate-700">Você irá receber</p>
                 <p key={summary.total} className="total-pop mt-2 break-words text-[clamp(2.5rem,13vw,4.5rem)] font-black leading-none tracking-[-0.045em]">{formatCurrency(summary.total)}</p>
-                <p className="mt-2 text-sm font-medium text-slate-400 dark:text-slate-500">Pagamento estimado para {periodDescription(settings.period)}</p>
+                <p className="mt-2 text-sm font-medium text-slate-200 dark:text-slate-700">Pagamento estimado para {periodDescription(settings.period)}</p>
               </div>
               <div className="relative flex items-center justify-between rounded-2xl border border-white/10 bg-white/10 px-4 py-3 backdrop-blur dark:border-slate-200 dark:bg-slate-100 min-[460px]:block min-[460px]:px-5 min-[460px]:py-4 min-[460px]:text-right">
                 <p className="text-3xl font-black text-teal-300 dark:text-teal-700">{summary.workedPercentage}%</p>
-                <p className="mt-1 text-xs font-bold text-slate-400 dark:text-slate-500">{summary.workedDays} de {summary.totalDays} dias</p>
+                <p className="mt-1 text-xs font-bold text-slate-200 dark:text-slate-700">{summary.attended} de {summary.expected} previstos</p>
               </div>
             </div>
             <div className="relative mt-7 h-2 overflow-hidden rounded-full bg-white/10 dark:bg-slate-200">
@@ -122,14 +146,14 @@ export default function CalculatorPage() {
 
           <section className="rounded-3xl border border-slate-200 bg-white/90 p-4 shadow-soft backdrop-blur dark:border-slate-800 dark:bg-slate-900/90 sm:p-5">
             <div className="grid gap-4 xl:grid-cols-[1fr_auto] xl:items-end">
-              <MonthSelector month={month} year={year} onMonthChange={setMonth} onYearChange={setYear} />
+              <MonthSelector month={month} year={year} onMonthChange={m => { resetSelection(); setMonth(m); setWeekIndex(0); }} onYearChange={y => { resetSelection(); setYear(y); setWeekIndex(0); }} />
               <button
                 type="button"
                 onClick={() => setExportOpen(true)}
                 className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-slate-950 px-5 text-sm font-black text-white shadow-lg shadow-slate-900/15 transition hover:-translate-y-0.5 hover:bg-teal-700 dark:bg-white dark:text-slate-950 dark:hover:bg-teal-200"
               >
                 <DownloadIcon className="h-5 w-5" />
-                Exportar
+                Exportar mês
               </button>
             </div>
             <div className="mt-4 rounded-2xl bg-slate-50 p-3 dark:bg-slate-950/60">
@@ -150,16 +174,26 @@ export default function CalculatorPage() {
               <button type="button" aria-pressed={selectionMode} onClick={() => { setSelectionMode((active) => !active); setSelectedDays([]); }} className={`min-h-11 rounded-xl border px-4 text-sm font-black ${selectionMode ? "border-cyan-500 bg-cyan-500 text-white" : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"}`}>{selectionMode ? "Cancelar seleção" : "Selecionar vários dias"}</button>
               <button type="button" onClick={() => { if (window.confirm("Copiar status, faltas, feriados, valores e observações do mês anterior?")) duplicatePreviousMonth(); }} className="min-h-11 rounded-xl border border-slate-200 bg-white px-4 text-sm font-black dark:border-slate-700 dark:bg-slate-900">Copiar configurações do mês anterior</button>
             </div>
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-sm font-bold">
+              <p>{summary.workedDays} trabalhados · {summary.daysOff} folgas · {summary.absences} faltas · {summary.holidays} feriados · {summary.pending} pendentes</p>
+              <button type="button" className="rounded-xl bg-teal-700 px-4 py-3 text-white" onClick={() => {
+                if (!window.confirm(locked ? "Reabrir e aplicar as tarifas atuais?" : "Fechar o período e proteger as tarifas e os registros?")) return;
+                resetSelection();
+                for (const { owner, dates } of grouped(days, true)) owner.closeDates(dates, rates, locked);
+              }}>{locked ? "Reabrir período" : "Fechar período"}</button>
+              {entries.some(e => e.closed) && <p>{locked ? "Período fechado" : "Período parcialmente fechado"} · Dias fechados ficam protegidos.</p>}
+            </div>
             {selectionMode ? (
               <div className="mt-3 flex flex-wrap items-center gap-2 rounded-2xl bg-cyan-50 p-3 dark:bg-cyan-950/20">
                 <span className="mr-auto text-sm font-black">{selectedDays.length} dia(s) selecionado(s)</span>
-                <button type="button" onClick={() => setSelectedDays([...days])} className="min-h-10 rounded-xl bg-white px-3 text-sm font-bold dark:bg-slate-900">Selecionar período</button>
+                <button type="button" onClick={() => setSelectedDays(entries.filter(e => !e.closed).map(e => e.offset))} className="min-h-10 rounded-xl bg-white px-3 text-sm font-bold dark:bg-slate-900">Selecionar período</button>
                 <button type="button" disabled={!selectedDays.length} onClick={() => setBulkOpen(true)} className="min-h-10 rounded-xl bg-cyan-600 px-4 text-sm font-black text-white disabled:opacity-40">Editar seleção</button>
               </div>
             ) : null}
-            <div className="mt-4 grid gap-2 border-t border-slate-200 pt-4 text-sm font-bold text-slate-600 dark:border-slate-800 dark:text-slate-300 sm:grid-cols-2 xl:grid-cols-5">
-              <LegendItem color="bg-emerald-500" label="V - Dia inteiro" value={formatCurrency(rates.fullDay)} />
-              <LegendItem color="bg-amber-300" label="M - Meio período" value={formatCurrency(rates.halfDay)} />
+            <div className="mt-4 grid gap-2 border-t border-slate-200 pt-4 text-sm font-bold text-slate-600 dark:border-slate-800 dark:text-slate-300 sm:grid-cols-2 xl:grid-cols-3">
+              <LegendItem color="bg-slate-400" label="Pendente" value="Sem registro" />
+              <LegendItem color="bg-emerald-500" label="Dia inteiro" value={mixed ? "Variável" : formatCurrency(displayRates.fullDay)} />
+              <LegendItem color="bg-amber-300" label="Meio período" value={mixed ? "Variável" : formatCurrency(displayRates.halfDay)} />
               <LegendItem color="bg-slate-200 dark:bg-slate-700" label="Folga" value="R$0" />
               <LegendItem color="bg-rose-500" label="Falta" value="Configurável" />
               <LegendItem color="bg-violet-500" label="Feriado" value="Configurável" />
@@ -167,15 +201,23 @@ export default function CalculatorPage() {
           </section>
 
           <section className="rounded-3xl border border-slate-200 bg-white/80 p-3 shadow-lg shadow-slate-900/5 dark:border-slate-800 dark:bg-slate-900/80 sm:p-4">
+            {entries.some(e => e.holiday && !e.closed) && <p className="mb-3 text-sm font-semibold">
+              Toque para alternar entre feriado, dia inteiro, meio período e folga. Use ⋮ para ajustar o pagamento.
+              “Marcar todos” inclui feriados pendentes com pagamento normal.
+            </p>}
             <div className="grid grid-cols-2 gap-2 border-b border-slate-200 pb-3 dark:border-slate-800 sm:grid-cols-4">
+              <QuickAction label="Aplicar escala prevista" onClick={() => {
+                for (const { owner, numbers } of grouped(days)) owner.updateManyDays(numbers, { schedule: rates });
+              }} />
+              <QuickAction label="Marcar dias úteis como Inteiro" onClick={() => setVisibleDays("V", day => lookup(day).expected)} />
               {settings.period === "weekly" || settings.period === "fortnightly" ? (
                 <>
-                  <QuickAction label="Marcar dias úteis como Inteiro" onClick={() => setVisibleDays("V", (day) => ![0, 6].includes(getWeekdayIndex(year, month, day)))} />
                   <QuickAction label="Marcar todos como Inteiro" onClick={() => setVisibleDays("V")} />
                   <QuickAction label={`Limpar ${settings.period === "weekly" ? "semana" : "quinzena"}`} onClick={() => setPendingClear({ days, label: intervalLabel(year, month, days) })} muted />
                 </>
               ) : (
                 <>
+                  <QuickAction label="Marcar todos como Inteiro" onClick={() => setVisibleDays("V")} />
                   <QuickAction label="Marcar sextas como Inteiro" onClick={() => markWeekdayAsFull(5)} />
                   <QuickAction label="Marcar sábados como Inteiro" onClick={() => markWeekdayAsFull(6)} />
                   <QuickAction label="Marcar domingos como Inteiro" onClick={() => markWeekdayAsFull(0)} />
@@ -195,20 +237,22 @@ export default function CalculatorPage() {
                 <div key={`blank-${index}`} aria-hidden="true" className="hidden rounded-2xl sm:block sm:aspect-[1.05]" />
               ))}
 
-              {days.map((day) => (
+              {entries.map(({offset: day, ...entry}) => (
                 <DayCard
-                  key={`${day}-${periodData[day] ?? "O"}`}
-                  day={day}
-                  month={month}
-                  year={year}
-                  status={periodData[day] ?? "O"}
-                  rates={rates}
-                  configuration={data.daySettings[toIsoDate(year, month, day)]}
-                  holidayName={getBrazilianHoliday(year, month, day)?.name}
+                  key={entry.iso}
+                  day={entry.day}
+                  month={entry.month}
+                  year={entry.year}
+                  status={entry.status}
+                  value={entry.value}
+                  configuration={entry.configuration}
+                  holidayName={entry.holiday?.name}
+                  closed={entry.closed}
                   onClick={() => {
-                    const configuration = data.daySettings[toIsoDate(year, month, day)];
-                    if (configuration?.workStatus === "absence" || getBrazilianHoliday(year, month, day)) return;
-                    cycleDay(day <= 15 ? "first" : "second", day);
+                    if (entry.absence) { configurationTrigger.current = document.activeElement as HTMLButtonElement; return setConfiguredDay(day); }
+                    entry.owner.updateManyDays([entry.day], entry.holiday
+                      ? { status: nextHolidayStatus(entry.status), includeHolidays: true }
+                      : { status: getNextQuickStatus(entry.status) });
                   }}
                   selectionMode={selectionMode}
                   selected={selectedDays.includes(day)}
@@ -228,9 +272,9 @@ export default function CalculatorPage() {
           <section className="rounded-3xl border border-slate-200 bg-white/90 p-4 shadow-lg shadow-slate-900/5 dark:border-slate-800 dark:bg-slate-900/90 sm:p-5 lg:hidden">
             <p className="text-sm font-black uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">Calculo</p>
             <div className="mt-4 grid gap-3 min-[520px]:grid-cols-3">
-              <MobileMetric label="Inteiros" value={summary.fullDays} detail={`${summary.fullDays} × ${formatCurrency(rates.fullDay)}`} total={formatCurrency(summary.fullTotal)} />
-              <MobileMetric label="Meios" value={summary.halfDays} detail={`${summary.halfDays} × ${formatCurrency(rates.halfDay)}`} total={formatCurrency(summary.halfTotal)} />
-              <MobileMetric label="Folgas" value={summary.daysOff} detail="R$0" total={`${summary.workedPercentage}%`} />
+              <MobileMetric label="Inteiros" value={summary.fullDays} detail="Valores registrados" total={formatCurrency(summary.fullTotal)} />
+              <MobileMetric label="Meios" value={summary.halfDays} detail="Valores registrados" total={formatCurrency(summary.halfTotal)} />
+              <MobileMetric label="Folgas" value={summary.daysOff} detail="Sem trabalho" total={summary.pending + " pendentes"} />
             </div>
             <WeeklyWorkedCounts counts={weeklyCounts} className="mt-5" />
           </section>
@@ -240,36 +284,34 @@ export default function CalculatorPage() {
               <div className="flex flex-wrap items-end justify-between gap-3">
                 <div>
                   <p className="text-sm font-bold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">Progresso</p>
-                  <h2 className="mt-1 text-xl font-black text-slate-950 dark:text-white">{summary.workedPercentage}% dos dias marcados como trabalho</h2>
+                  <h2 className="mt-1 text-xl font-black text-slate-950 dark:text-white">{summary.workedPercentage}% dos dias previstos</h2>
                 </div>
                 <p className="rounded-2xl bg-slate-100 px-4 py-2 text-sm font-black text-slate-700 dark:bg-slate-800 dark:text-slate-200">
-                  {summary.workedDays} de {summary.totalDays}
+                  {summary.attended} de {summary.expected} previstos
                 </p>
               </div>
               <div className="mt-5">
-                <StatsChart data={periodData} />
+                <StatsChart data={entries.map(entry => ({ day:entry.day, status:entry.status }))} />
               </div>
             </section>
           ) : null}
         </div>
 
-        <SummaryCard summary={summary} rates={rates} weeklyCounts={weeklyCounts} className="hidden lg:block lg:sticky lg:top-6" />
+        <SummaryCard summary={summary} weeklyCounts={weeklyCounts} className="hidden lg:block lg:sticky lg:top-6" />
       </section>
-      <ExportModal year={year} month={month} data={data} rates={rates} isOpen={exportOpen} onClose={() => setExportOpen(false)} />
-      {configuredDay !== null ? (
+      {exportOpen && <ExportModal year={year} month={month} data={data} rates={rates} isOpen={exportOpen} onClose={() => setExportOpen(false)} />}
+      {selected ? (
         <DayConfigurationModal
-          year={year}
-          month={month}
-          day={configuredDay}
-          status={periodData[configuredDay] ?? "O"}
-          rates={rates}
-          holidayName={getBrazilianHoliday(year, month, configuredDay)?.name}
-          initialConfiguration={data.daySettings[toIsoDate(year, month, configuredDay)]}
+          year={selected.year}
+          month={selected.month}
+          day={selected.day}
+          status={selected.stored}
+          rates={selected.rates}
+          holidayName={selected.holiday?.name}
+          initialConfiguration={selected.configuration}
           onClose={closeDayConfiguration}
           onSave={(status, configuration) => {
-            setDays(configuredDay <= 15 ? "first" : "second", [configuredDay], status);
-            saveDayConfiguration(toIsoDate(year, month, configuredDay), configuration);
-            closeDayConfiguration();
+            if (selected.owner.saveDayConfiguration(selected.iso, status, configuration)) closeDayConfiguration();
           }}
         />
       ) : null}
@@ -278,9 +320,9 @@ export default function CalculatorPage() {
           period={pendingClear.label}
           onCancel={() => setPendingClear(null)}
           onConfirm={() => {
-            const undo = clearRange(pendingClear.days, `Limpeza de ${pendingClear.label}`);
+            const undo = grouped(pendingClear.days).map(({owner,numbers}) => owner.clearRange(numbers, "Limpeza de " + pendingClear.label)).filter((a): a is UndoAction => Boolean(a));
             setPendingClear(null);
-            if (undo) setUndoAction(undo);
+            if (undo.length) setUndoAction(undo);
           }}
         />
       ) : null}
@@ -288,27 +330,19 @@ export default function CalculatorPage() {
         <UndoToast
           onExpire={() => setUndoAction(null)}
           onUndo={() => {
-            undoClear(undoAction);
+            for (const undo of [...undoAction].reverse()) {
+              for (const owner of [main, previous, following]) if (owner.undoClear(undo)) break;
+            }
             setUndoAction(null);
           }}
         />
       ) : null}
-      {bulkOpen ? <BulkEditModal count={selectedDays.length} onClose={() => setBulkOpen(false)} onApply={(update) => { updateManyDays(selectedDays, update); setBulkOpen(false); setSelectedDays([]); setSelectionMode(false); }} /> : null}
+      {bulkOpen ? <BulkEditModal count={selectedDays.length} onClose={() => setBulkOpen(false)} onApply={(update) => { for (const {owner,numbers} of grouped(selectedDays)) owner.updateManyDays(numbers, { ...update, includeHolidays: true }); setBulkOpen(false); setSelectedDays([]); setSelectionMode(false); }} /> : null}
     </AppShell>
   );
 }
 
-function getVisibleDays(year: number, month: number, mode: PaymentPeriod, period: Period, weekIndex: number) {
-  if (mode === "fortnightly") return getPeriodDays(year, month, period);
-  const all = Array.from({ length: getDaysInMonth(year, month) }, (_, index) => index + 1);
-  if (mode !== "weekly") return all;
-  const leading = getWeekdayIndex(year, month, 1);
-  return all.filter((day) => Math.floor((leading + day - 1) / 7) === weekIndex);
-}
 
-function getWeekCount(year: number, month: number) {
-  return Math.ceil((getWeekdayIndex(year, month, 1) + getDaysInMonth(year, month)) / 7);
-}
 
 function shiftMonth(year: number, month: number, amount: number) {
   const date = new Date(year, month - 1 + amount, 1);
@@ -317,6 +351,7 @@ function shiftMonth(year: number, month: number, amount: number) {
 
 function intervalLabel(year: number, month: number, days: number[]) {
   if (!days.length) return "";
+  if (days.length === 7) return [days[0], days[6]].map(day => new Date(year, month-1, day).toLocaleDateString("pt-BR")).join(" a ");
   return `${days[0]} a ${days[days.length - 1]} de ${new Intl.DateTimeFormat("pt-BR", { month: "long" }).format(new Date(year, month - 1, 1))} de ${year}`;
 }
 
@@ -330,9 +365,9 @@ function periodDescription(mode: PaymentPeriod) {
 
 function LegendItem({ color, label, value }: { color: string; label: string; value: string }) {
   return (
-    <div className="flex items-center gap-2 rounded-2xl bg-slate-50 px-3 py-2 dark:bg-slate-950/60">
+    <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-slate-50 px-3 py-2 dark:bg-slate-950/60">
       <span className={`h-3 w-3 rounded-full ${color}`} />
-      <span className="min-w-0 flex-1 truncate">{label}</span>
+      <span className="min-w-0 flex-1 break-words">{label}</span>
       <span className="text-slate-950 dark:text-white">{value}</span>
     </div>
   );

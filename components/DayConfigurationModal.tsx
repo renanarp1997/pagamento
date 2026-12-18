@@ -1,4 +1,5 @@
 "use client";
+import { parseMoney as numeric } from "@/lib/day-value";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { XIcon } from "@/components/icons";
@@ -25,7 +26,7 @@ export function DayConfigurationModal({ year, month, day, status, rates, holiday
   const [absenceType, setAbsenceType] = useState(initialConfiguration?.absence?.paymentType ?? "unpaid");
   const [reason, setReason] = useState(initialConfiguration?.absence?.reason ?? "");
   const [absenceDiscount, setAbsenceDiscount] = useState(String(initialConfiguration?.absence?.customDiscount ?? ""));
-  const [holidayWorked, setHolidayWorked] = useState(initialConfiguration?.holiday?.workedStatus ?? "not_worked");
+  const [holidayWorked, setHolidayWorked] = useState(initialConfiguration?.holiday?.workedStatus ?? "pending");
   const [holidayPayment, setHolidayPayment] = useState(initialConfiguration?.holiday?.paymentType ?? "unpaid");
   const [holidayCustom, setHolidayCustom] = useState(String(initialConfiguration?.holiday?.customValue ?? ""));
   const [overrideType, setOverrideType] = useState(initialConfiguration?.valueOverride?.type ?? "default");
@@ -52,9 +53,9 @@ export function DayConfigurationModal({ year, month, day, status, rates, holiday
   }, [onClose]);
 
   const configuration = useMemo<DayConfiguration>(() => ({
-    workStatus,
+    workStatus: isHoliday ? "off" : workStatus,
     observation: observation.trim() || undefined,
-    absence: workStatus === "absence" ? {
+    absence: !isHoliday && workStatus === "absence" ? {
       paymentType: absenceType,
       reason: reason.trim() || undefined,
       customDiscount: absenceType === "custom_discount" ? numeric(absenceDiscount) : undefined
@@ -63,6 +64,7 @@ export function DayConfigurationModal({ year, month, day, status, rates, holiday
       isHoliday: true,
       name: holidayName ?? initialConfiguration?.holiday?.name,
       workedStatus: holidayWorked,
+      payWithoutWork: holidayWorked === "not_worked",
       paymentType: holidayPayment,
       customValue: holidayPayment === "custom" ? numeric(holidayCustom) : undefined
     } : undefined,
@@ -70,15 +72,15 @@ export function DayConfigurationModal({ year, month, day, status, rates, holiday
     updatedAt: new Date().toISOString()
   }), [absenceDiscount, absenceType, holidayCustom, holidayName, holidayPayment, holidayWorked, initialConfiguration?.holiday?.name, isHoliday, observation, overrideType, overrideValue, reason, workStatus]);
 
-  const resultingStatus = workStatus === "absence" ? status : workToStatus(workStatus);
-  const baseValue = resultingStatus === "V" ? rates.fullDay : resultingStatus === "M" ? rates.halfDay : 0;
+  const resultingStatus = isHoliday ? workToStatus(holidayWorked === "not_worked" ? "off" : holidayWorked) : workStatus === "absence" ? status : workToStatus(workStatus);
+  const baseValue = (isHoliday && holidayWorked === "not_worked" && (holidayPayment === "normal" || holidayPayment === "double")) || resultingStatus === "V" ? rates.fullDay : resultingStatus === "M" ? rates.halfDay : 0;
   const calculated = calculateDayValue(resultingStatus, configuration, rates);
   const errors = {
     reason: reason.length > 300 ? "Use no máximo 300 caracteres." : "",
     observation: observation.length > 500 ? "Use no máximo 500 caracteres." : "",
-    absenceDiscount: absenceType === "custom_discount" && absenceDiscount === "" ? "Informe o valor do desconto." : absenceType === "custom_discount" && (numeric(absenceDiscount) < 0 || numeric(absenceDiscount) > rates.fullDay) ? `O desconto deve ficar entre R$ 0,00 e ${formatCurrency(rates.fullDay)}.` : "",
-    holidayCustom: isHoliday && holidayPayment === "custom" && numeric(holidayCustom) < 0 ? "Informe um valor válido." : isHoliday && holidayPayment === "custom" && holidayCustom === "" ? "Informe o valor personalizado." : "",
-    override: overrideType !== "default" && overrideValue === "" ? "Informe um valor." : overrideType === "discount" && numeric(overrideValue) > calculateDayValue(resultingStatus, { ...configuration, valueOverride: undefined }, rates) ? "O desconto não pode superar o valor disponível." : ""
+    absenceDiscount: workStatus !== "absence" ? "" : absenceType === "custom_discount" && absenceDiscount === "" ? "Informe o valor do desconto." : absenceType === "custom_discount" && (!Number.isFinite(numeric(absenceDiscount)) || numeric(absenceDiscount) > rates.fullDay) ? `O desconto deve ficar entre R$ 0,00 e ${formatCurrency(rates.fullDay)}.` : "",
+    holidayCustom: isHoliday && holidayPayment === "custom" && !Number.isFinite(numeric(holidayCustom)) ? "Informe um valor válido." : isHoliday && holidayPayment === "custom" && holidayCustom === "" ? "Informe o valor personalizado." : "",
+    override: overrideType !== "default" && !Number.isFinite(numeric(overrideValue)) ? "Informe um valor não negativo com até duas casas decimais." : overrideType === "discount" && numeric(overrideValue) > calculateDayValue(resultingStatus, { ...configuration, valueOverride: undefined }, rates) ? "O desconto não pode superar o valor disponível." : ""
   };
   const valid = !Object.values(errors).some(Boolean);
 
@@ -91,14 +93,14 @@ export function DayConfigurationModal({ year, month, day, status, rates, holiday
         </header>
 
         <div className="min-h-0 flex-1 space-y-6 overflow-y-auto p-5">
-          <section>
+          {!isHoliday && <section>
             <h3 className="text-sm font-black">Status do dia</h3>
             <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {([["off", "Folga"], ["full", "Inteiro"], ["half", "Meio período"], ["absence", "Falta"]] as const).map(([value, label]) => (
+              {([["pending", "Pendente"], ["off", "Folga"], ["full", "Inteiro"], ["half", "Meio período"], ["absence", "Falta"]] as const).map(([value, label]) => (
                 <button key={value} type="button" aria-pressed={workStatus === value} onClick={() => setWorkStatus(value)} className={`min-h-11 rounded-xl border px-3 text-sm font-bold focus-visible:ring-4 focus-visible:ring-teal-500/25 ${workStatus === value ? "border-slate-950 bg-slate-950 text-white dark:border-white dark:bg-white dark:text-slate-950" : "border-slate-200 dark:border-slate-700"}`}>{label}</button>
               ))}
             </div>
-          </section>
+          </section>}
 
           <ValueSummary base={baseValue} calculated={calculated} />
 
@@ -114,8 +116,12 @@ export function DayConfigurationModal({ year, month, day, status, rates, holiday
           {isHoliday ? (
             <section className="space-y-4 rounded-2xl bg-violet-50 p-4 dark:bg-violet-950/20">
               <div><h3 className="font-black text-violet-800 dark:text-violet-200">Feriado</h3><p className="text-sm font-semibold text-violet-700 dark:text-violet-300">{holidayName ?? initialConfiguration?.holiday?.name}</p></div>
-              <Select label="Situação no feriado" value={holidayWorked} onChange={setHolidayWorked} options={[["not_worked", "Não trabalhou"], ["full", "Trabalhou período inteiro"], ["half", "Trabalhou meio período"]]} />
-              <Select label="Forma de pagamento" value={holidayPayment} onChange={setHolidayPayment} options={[["unpaid", "Sem pagamento"], ["normal", "Pagamento normal"], ["double", "Pagamento dobrado"], ["custom", "Valor personalizado"]]} />
+              <Select label="Situação no feriado" value={holidayWorked} onChange={next => {
+                if (next === "pending" || next === "off" || next === "not_worked") setHolidayPayment("unpaid");
+                else if (holidayWorked === "pending" || holidayWorked === "off" || holidayWorked === "not_worked") setHolidayPayment("normal");
+                setHolidayWorked(next);
+              }} options={[["pending", "Feriado pendente"], ["off", "Folga"], ["not_worked", "Não trabalhou"], ["full", "Trabalhou período inteiro"], ["half", "Trabalhou meio período"]]} />
+              {holidayWorked !== "pending" && holidayWorked !== "off" && <Select label="Forma de pagamento" value={holidayPayment} onChange={setHolidayPayment} options={[["unpaid", "Sem pagamento"], ["normal", "Pagamento normal"], ["double", "Pagamento dobrado"], ["custom", "Valor personalizado"]]} />}
               {holidayPayment === "custom" ? <MoneyInput label="Valor personalizado" value={holidayCustom} onChange={setHolidayCustom} error={errors.holidayCustom} /> : null}
             </section>
           ) : null}
@@ -136,7 +142,7 @@ export function DayConfigurationModal({ year, month, day, status, rates, holiday
         </div>
 
         <footer className="grid grid-cols-2 gap-2 border-t border-slate-200 bg-slate-50 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] dark:border-slate-800 dark:bg-slate-950 sm:flex sm:justify-end sm:p-4">
-          <button type="button" onClick={() => { setWorkStatus(statusToWork(status)); setReason(""); setAbsenceType("unpaid"); setAbsenceDiscount(""); setHolidayWorked("not_worked"); setHolidayPayment("unpaid"); setHolidayCustom(""); setOverrideType("default"); setOverrideValue(""); setObservation(""); }} className="min-h-11 rounded-xl px-4 text-sm font-bold text-slate-600">Restaurar padrão</button>
+          <button type="button" onClick={() => { setWorkStatus(statusToWork(status)); setReason(""); setAbsenceType("unpaid"); setAbsenceDiscount(""); setHolidayWorked("pending"); setHolidayPayment("unpaid"); setHolidayCustom(""); setOverrideType("default"); setOverrideValue(""); setObservation(""); }} className="min-h-11 rounded-xl px-4 text-sm font-bold text-slate-600">Restaurar padrão</button>
           <button type="button" onClick={onClose} className="min-h-11 rounded-xl border border-slate-200 px-4 text-sm font-bold dark:border-slate-700">Cancelar</button>
           <button type="button" disabled={!valid} onClick={() => onSave(resultingStatus, configuration)} className="col-span-2 min-h-11 rounded-xl bg-slate-950 px-5 text-sm font-black text-white disabled:opacity-40 dark:bg-white dark:text-slate-950">Salvar</button>
         </footer>
@@ -154,18 +160,15 @@ function Select<T extends string>({ label, value, onChange, options }: { label: 
 }
 
 function MoneyInput({ label, value, onChange, error }: { label: string; value: string; onChange: (value: string) => void; error?: string }) {
-  return <label className="block text-sm font-bold">{label}<span className="mt-2 flex h-12 items-center rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-900"><span className="mr-2 text-slate-400">R$</span><input inputMode="decimal" value={value} onChange={(event) => onChange(event.target.value.replace(/[^\d,.]/g, ""))} className="min-w-0 flex-1 bg-transparent outline-none" /></span>{error ? <span className="mt-1 block text-xs font-semibold text-rose-600">{error}</span> : null}</label>;
+  return <label className="block text-sm font-bold">{label}<span className="mt-2 flex h-12 items-center rounded-xl border border-slate-200 bg-white px-3 dark:border-slate-700 dark:bg-slate-900"><span className="mr-2 text-slate-400">R$</span><input inputMode="decimal" value={value} onChange={(event) => onChange(event.target.value)} className="min-w-0 flex-1 bg-transparent outline-none" /></span>{error ? <span className="mt-1 block text-xs font-semibold text-rose-600">{error}</span> : null}</label>;
 }
 
-function numeric(value: string) {
-  const number = Number(value.includes(",") ? value.replace(/\./g, "").replace(",", ".") : value);
-  return Number.isFinite(number) ? number : 0;
-}
+
 
 function statusToWork(status: DayStatus): DayConfiguration["workStatus"] {
-  return status === "V" ? "full" : status === "M" ? "half" : "off";
+  return status === "P" ? "pending" : status === "V" ? "full" : status === "M" ? "half" : "off";
 }
 
 function workToStatus(status: DayConfiguration["workStatus"]): DayStatus {
-  return status === "full" ? "V" : status === "half" ? "M" : "O";
+  return status === "pending" ? "P" : status === "full" ? "V" : status === "half" ? "M" : "O";
 }

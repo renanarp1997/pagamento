@@ -17,9 +17,9 @@ export function AppShell({ children }: AppShellProps) {
     <main className="min-h-screen bg-[#f7f8fa] bg-[radial-gradient(circle_at_8%_0%,rgba(20,184,166,0.10),transparent_28%),radial-gradient(circle_at_92%_14%,rgba(59,130,246,0.06),transparent_24%)] px-3 py-4 transition-colors dark:bg-[#070b14] dark:bg-[radial-gradient(circle_at_8%_0%,rgba(45,212,191,0.10),transparent_26%),radial-gradient(circle_at_92%_14%,rgba(59,130,246,0.08),transparent_22%)] sm:px-6 sm:py-5 lg:px-8">
       <div className="mx-auto flex w-full max-w-7xl flex-col gap-4 sm:gap-6">
         <header className="flex flex-col gap-3 py-1 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:py-2">
-          <Link href="/" className="group flex min-w-0 items-center gap-3" aria-label="Abrir página inicial e configuração de pagamento">
+          <Link href="/" className="group flex min-w-0 items-center gap-3">
             <span className="relative h-11 w-11 shrink-0 overflow-hidden rounded-2xl bg-slate-950 shadow-lg shadow-slate-900/15 transition duration-200 group-hover:scale-105 sm:h-12 sm:w-12">
-              <Image src={logo} alt="" fill sizes="64px" quality={100} className="object-cover" priority />
+              <Image src={logo} alt="" fill sizes="64px" className="object-cover" priority />
             </span>
             <span className="min-w-0">
               <h1 className="text-lg font-black leading-tight tracking-tight text-slate-950 dark:text-white sm:text-2xl">One Blond</h1>
@@ -29,7 +29,7 @@ export function AppShell({ children }: AppShellProps) {
           <nav aria-label="Navegação principal" className="grid w-full grid-cols-4 gap-2 sm:flex sm:w-auto sm:justify-end">
             <Link
               href="/settings"
-              aria-label="Configurações"
+              aria-label="Ajustes de pagamento"
               title="Configurações"
               className="inline-flex h-11 min-w-0 items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white/80 px-2 text-xs font-semibold text-slate-700 shadow-sm transition hover:-translate-y-0.5 hover:border-teal-300 hover:text-teal-700 dark:border-slate-800 dark:bg-slate-900/80 dark:text-slate-200 sm:w-11 sm:px-0 sm:text-lg"
             >

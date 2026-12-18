@@ -43,8 +43,9 @@ export function usePaymentHistory() {
     } catch {
       current = normalizeMonthData(entry.year, entry.month);
     }
-    restoreHistoryEntry(entry, current);
+    const restored = restoreHistoryEntry(entry, current);
     window.dispatchEvent(new Event(PAYMENT_STORAGE_EVENT));
+    return restored;
   }, []);
 
   return { entries, restore };

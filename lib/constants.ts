@@ -29,7 +29,10 @@ export const MONTHS = [
 ];
 
 export const STATUS_LABELS = {
+  P: "Pendente",
   O: "Folga",
   V: "Dia inteiro",
   M: "Meio período"
 } as const;
+
+export const paymentLabels = { unpaid: "Sem pagamento", normal: "Normal", double: "Dobrado", custom: "Personalizado", default: "Padrão", final_value: "Valor final", addition: "Acréscimo", discount: "Desconto" };

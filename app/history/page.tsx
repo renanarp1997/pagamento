@@ -14,7 +14,7 @@ import type { PaymentHistoryEntry } from "@/lib/payment-history";
 import type { SavedMonth } from "@/types/payment";
 import { matchesSavedMonth } from "@/lib/data-actions";
 
-type HistoryFilter = "V" | "M" | "O" | "absence" | "holiday";
+type HistoryFilter = "P" | "V" | "M" | "O" | "absence" | "holiday";
 
 export default function HistoryPage() {
   const months = useSavedMonths();
@@ -25,7 +25,7 @@ export default function HistoryPage() {
   const [restoredId, setRestoredId] = useState<string | null>(null);
   const filteredMonths = useMemo(() => {
     const term = search.trim().toLocaleLowerCase("pt-BR");
-    if (!term) return months;
+    if (!term && !filters.length) return months;
     return months.filter((month) => matchesHistoryMonth(month, term, filters));
   }, [filters, months, search]);
 
@@ -63,7 +63,7 @@ export default function HistoryPage() {
                   rates={rates}
                   restored={restoredId === entry.id}
                   onRestore={() => {
-                    restore(entry);
+                    if (!restore(entry)) return window.alert("Versão idêntica ou período fechado. Reabra o período para alterar os registros.");
                     setRestoredId(entry.id);
                   }}
                 />
@@ -80,7 +80,7 @@ export default function HistoryPage() {
         ) : null}
         {months.length > 0 ? (
           <div className="flex flex-wrap gap-2" aria-label="Filtros do histórico">
-            {([["V", "✓ Inteiro"], ["M", "½ Meio"], ["O", "— Folga"], ["absence", "! Falta"], ["holiday", "★ Feriado"]] as const).map(([value, label]) => {
+            {([["P", "Pendente"], ["V", "✓ Inteiro"], ["M", "½ Meio"], ["O", "— Folga"], ["absence", "! Falta"], ["holiday", "★ Feriado"]] as const).map(([value, label]) => {
               const active = filters.includes(value);
               return <button key={value} type="button" aria-pressed={active} onClick={() => setFilters((current) => active ? current.filter((item) => item !== value) : [...current, value])} className={`min-h-10 rounded-xl border px-3 text-sm font-bold focus-visible:ring-4 focus-visible:ring-teal-500/20 ${active ? "border-teal-600 bg-teal-600 text-white" : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-900"}`}>{label}</button>;
             })}
@@ -109,7 +109,7 @@ export default function HistoryPage() {
 
 function matchesHistoryMonth(month: SavedMonth, term: string, filters: HistoryFilter[]) {
   const label = `${new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(new Date(month.year, month.month - 1))} ${month.year}`;
-  return matchesSavedMonth(month.data, label, term, filters);
+  return matchesSavedMonth(month.data, label, term, filters, month.year, month.month);
 }
 
 function HistoryVersion({
@@ -123,7 +123,7 @@ function HistoryVersion({
   restored: boolean;
   onRestore: () => void;
 }) {
-  const total = summarizeMonth(entry.before, rates, entry.year, entry.month).monthlyTotal;
+  const total = summarizeMonth(entry.before, entry.beforeRates ?? rates, entry.year, entry.month).monthlyTotal;
   const date = new Intl.DateTimeFormat("pt-BR", {
     dateStyle: "short",
     timeStyle: "short"
@@ -140,7 +140,7 @@ function HistoryVersion({
       <button
         type="button"
         onClick={onRestore}
-        className="min-h-11 shrink-0 rounded-xl bg-amber-600 px-4 text-sm font-black text-white transition hover:bg-amber-700 disabled:cursor-default disabled:bg-emerald-600"
+        className="min-h-11 shrink-0 rounded-xl bg-amber-800 px-4 text-sm font-black text-white transition hover:bg-amber-700 disabled:cursor-default disabled:bg-emerald-800"
         disabled={restored}
       >
         {restored ? "Restaurado" : "Restaurar esta versão"}

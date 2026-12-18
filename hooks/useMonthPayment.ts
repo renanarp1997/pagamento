@@ -2,11 +2,11 @@
 
 import { useCallback, useMemo, useSyncExternalStore } from "react";
 import { getStorageKey } from "@/lib/date";
-import { clearPeriod, normalizeMonthData, setDaysStatus, updateDay } from "@/lib/payments";
+import { normalizeMonthData, toggleClosure } from "@/lib/payments";
 import { saveMonthWithHistory } from "@/lib/payment-history";
-import { PAYMENT_HISTORY_EVENT, PAYMENT_HISTORY_KEY } from "@/lib/payment-history";
+import { PAYMENT_HISTORY_EVENT } from "@/lib/payment-history";
 import { applyBulkUpdate, clearCalendarDays, duplicateMonthData } from "@/lib/data-actions";
-import type { BulkDayUpdate, DayConfiguration, DayStatus, MonthData, Period, UndoAction } from "@/types/payment";
+import type { BulkDayUpdate, DayConfiguration, DayStatus, MonthData, PaymentRates, UndoAction } from "@/types/payment";
 
 export const PAYMENT_STORAGE_EVENT = "quinzena-payments-change";
 
@@ -42,31 +42,10 @@ export function useMonthPayment(year: number, month: number) {
   );
   const data = useMemo(() => readMonthData(year, month, raw), [month, raw, year]);
 
-  const cycleDay = useCallback((period: Period, day: number) => {
+  const closeDates = useCallback((dates: string[], rates: PaymentRates, reopen: boolean) => {
     const current = readMonthData(year, month, window.localStorage.getItem(storageKey));
-    const updated = updateDay(current, period, day);
-
-    if (saveMonthWithHistory(year, month, current, updated, `Alteração do dia ${day}`)) {
-      window.dispatchEvent(new Event(PAYMENT_STORAGE_EVENT));
-    }
-  }, [month, storageKey, year]);
-
-  const setDays = useCallback((period: Period, days: number[], status: DayStatus) => {
-    const current = readMonthData(year, month, window.localStorage.getItem(storageKey));
-    const updated = setDaysStatus(current, period, days, status);
-
-    const label = status === "V" ? "dia inteiro" : status === "M" ? "meio período" : "folga";
-    if (saveMonthWithHistory(year, month, current, updated, `${days.length} dia(s) marcado(s) como ${label}`)) {
-      window.dispatchEvent(new Event(PAYMENT_STORAGE_EVENT));
-    }
-  }, [month, storageKey, year]);
-
-  const clearDays = useCallback((period: Period) => {
-    const current = readMonthData(year, month, window.localStorage.getItem(storageKey));
-    const updated = clearPeriod(current, period);
-
-    const label = period === "first" ? "1ª quinzena" : "2ª quinzena";
-    if (saveMonthWithHistory(year, month, current, updated, `Limpeza da ${label}`)) {
+    const updated = toggleClosure(current, dates, rates, reopen);
+    if (saveMonthWithHistory(year, month, current, updated, reopen ? "Reabertura do período" : "Fechamento do período", true)) {
       window.dispatchEvent(new Event(PAYMENT_STORAGE_EVENT));
     }
   }, [month, storageKey, year]);
@@ -79,8 +58,8 @@ export function useMonthPayment(year: number, month: number) {
       timestamp: new Date().toISOString(),
       year,
       month,
-      previousState: current,
-      previousHistory: window.localStorage.getItem(PAYMENT_HISTORY_KEY)
+      clearedState: JSON.stringify(updated),
+      previousState: current
     };
     if (!saveMonthWithHistory(year, month, current, updated, action)) return null;
     window.dispatchEvent(new Event(PAYMENT_STORAGE_EVENT));
@@ -88,24 +67,32 @@ export function useMonthPayment(year: number, month: number) {
   }, [month, storageKey, year]);
 
   const undoClear = useCallback((undo: UndoAction) => {
-    if (undo.year !== year || undo.month !== month) return false;
-    window.localStorage.setItem(storageKey, JSON.stringify(undo.previousState));
-    if (undo.previousHistory === null) window.localStorage.removeItem(PAYMENT_HISTORY_KEY);
-    else window.localStorage.setItem(PAYMENT_HISTORY_KEY, undo.previousHistory);
+    if (undo.year !== year || undo.month !== month || window.localStorage.getItem(storageKey) !== undo.clearedState) return false;
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(undo.previousState));
+    } catch {
+      window.alert("Não foi possível desfazer a limpeza. A versão anterior está no histórico.");
+      return false;
+    }
+    // A limpeza permanece no histórico para não descartar alterações posteriores.
     window.dispatchEvent(new Event(PAYMENT_HISTORY_EVENT));
     window.dispatchEvent(new Event(PAYMENT_STORAGE_EVENT));
     return true;
   }, [month, storageKey, year]);
 
-  const saveDayConfiguration = useCallback((isoDate: string, configuration: DayConfiguration | null) => {
+  const saveDayConfiguration = useCallback((isoDate: string, status: DayStatus, configuration: DayConfiguration | null) => {
     const current = readMonthData(year, month, window.localStorage.getItem(storageKey));
     const daySettings = { ...current.daySettings };
     if (configuration) daySettings[isoDate] = configuration;
     else delete daySettings[isoDate];
-    const updated = { ...current, daySettings };
-    if (saveMonthWithHistory(year, month, current, updated, `Configuração do dia ${isoDate.slice(-2)}`)) {
-      window.dispatchEvent(new Event(PAYMENT_STORAGE_EVENT));
-    }
+    const day = Number(isoDate.slice(-2));
+    const period = day <= 15 ? "first" : "second";
+    const updated = { ...current, daySettings, [period]: { ...current[period], [day]: status } };
+    if (current.closed?.[isoDate]) { window.alert("Esse período foi fechado."); return false; }
+    if (JSON.stringify(current) === JSON.stringify(updated)) return true;
+    if (!saveMonthWithHistory(year, month, current, updated, `Configuração do dia ${isoDate.slice(-2)}`)) return false;
+    window.dispatchEvent(new Event(PAYMENT_STORAGE_EVENT));
+    return true;
   }, [month, storageKey, year]);
 
   const updateManyDays = useCallback((days: number[], update: BulkDayUpdate) => {
@@ -123,6 +110,7 @@ export function useMonthPayment(year: number, month: number) {
     if (!rawPrevious) return false;
     const source = readMonthData(previousYear, previousMonth, rawPrevious);
     const current = readMonthData(year, month, window.localStorage.getItem(storageKey));
+    if (Object.keys(current.closed ?? {}).length) { window.alert("Reabra os períodos fechados antes de copiar o mês."); return false; }
     const copied = duplicateMonthData(source, normalizeMonthData(year, month), year, month);
     if (saveMonthWithHistory(year, month, current, copied, `Cópia de ${String(previousMonth).padStart(2, "0")}/${previousYear}`)) {
       window.dispatchEvent(new Event(PAYMENT_STORAGE_EVENT));
@@ -133,9 +121,7 @@ export function useMonthPayment(year: number, month: number) {
 
   return {
     data,
-    cycleDay,
-    setDays,
-    clearDays,
+    closeDates,
     clearRange,
     undoClear,
     saveDayConfiguration,

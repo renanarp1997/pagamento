@@ -17,21 +17,18 @@ function subscribe(onStoreChange: () => void) {
 }
 
 function getSavedMonthsSnapshot() {
-  return Object.keys(window.localStorage)
+  return JSON.stringify(Object.keys(window.localStorage)
     .filter((key) => parseStorageKey(key) !== null)
     .sort()
-    .join("|");
+    .map(key => [key, window.localStorage.getItem(key)]));
 }
 
 export function useSavedMonths() {
-  const snapshot = useSyncExternalStore(subscribe, getSavedMonthsSnapshot, () => "");
+  const snapshot = useSyncExternalStore(subscribe, getSavedMonthsSnapshot, () => "[]");
 
   return useMemo(
     () =>
-      snapshot
-        .split("|")
-        .filter(Boolean)
-        .map((key) => {
+      (JSON.parse(snapshot) as [string, string][]).map(([key, raw]) => {
           const parsed = parseStorageKey(key);
 
           if (!parsed) {
@@ -39,7 +36,7 @@ export function useSavedMonths() {
           }
 
           try {
-            const data = normalizeMonthData(parsed.year, parsed.month, JSON.parse(window.localStorage.getItem(key) ?? "{}") as Partial<MonthData>);
+            const data = normalizeMonthData(parsed.year, parsed.month, JSON.parse(raw) as Partial<MonthData>);
 
             return {
               key,

@@ -1,7 +1,7 @@
-export type DayStatus = "O" | "V" | "M";
-export type DayWorkStatus = "off" | "full" | "half" | "absence";
+export type DayStatus = "P" | "O" | "V" | "M";
+export type DayWorkStatus = "pending" | "off" | "full" | "half" | "absence";
 export type AbsencePaymentType = "unpaid" | "paid" | "custom_discount" | "no_change";
-export type HolidayWorkedStatus = "not_worked" | "full" | "half";
+export type HolidayWorkedStatus = "off" | "pending" | "not_worked" | "full" | "half";
 export type HolidayPaymentType = "unpaid" | "normal" | "double" | "custom";
 export type DayValueOverrideType = "default" | "final_value" | "addition" | "discount";
 
@@ -19,6 +19,7 @@ export type DayConfiguration = {
     workedStatus: HolidayWorkedStatus;
     paymentType: HolidayPaymentType;
     customValue?: number;
+    payWithoutWork?: boolean;
   };
   valueOverride?: {
     type: DayValueOverrideType;
@@ -34,6 +35,9 @@ export type ThemeMode = "light" | "dark";
 export type PaymentPeriod = "daily" | "weekly" | "fortnightly" | "monthly";
 
 export type PaymentSettings = {
+  rateBasis?: "daily";
+  weekdays?: number[];
+  halfWeekdays?: number[];
   period: PaymentPeriod;
   dailyValue: number;
   halfDayValue: number | null;
@@ -42,6 +46,8 @@ export type PaymentSettings = {
 };
 
 export type PaymentRates = {
+  weekdays?: number[];
+  halfWeekdays?: number[];
   fullDay: number;
   halfDay: number;
 };
@@ -49,17 +55,25 @@ export type PaymentRates = {
 export type PeriodData = Record<number, DayStatus>;
 
 export type MonthData = {
+  closed?: Record<string, PaymentRates>;
+  savedRates?: Record<string, PaymentRates>;
   first: PeriodData;
   second: PeriodData;
   daySettings: Record<string, DayConfiguration>;
 };
 
 export type PeriodSummary = {
+  absences: number;
+  holidays: number;
+  pending: number;
+  expected: number;
+  attended: number;
   fullDays: number;
   halfDays: number;
   daysOff: number;
   workedDays: number;
   totalDays: number;
+  otherTotal: number;
   fullTotal: number;
   halfTotal: number;
   total: number;
@@ -80,11 +94,13 @@ export type UndoAction = {
   timestamp: string;
   year: number;
   month: number;
+  clearedState: string;
   previousState: MonthData;
-  previousHistory: string | null;
 };
 
 export type BulkDayUpdate = {
+  schedule?: PaymentRates;
+  includeHolidays?: boolean;
   status?: DayStatus;
   absence?: boolean;
   observation?: string;

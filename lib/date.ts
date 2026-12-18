@@ -1,5 +1,5 @@
-import { MONTHS } from "@/lib/constants";
-import type { Period } from "@/types/payment";
+import { MONTHS } from "./constants.ts";
+import type { Period, PaymentPeriod } from "@/types/payment";
 
 export const WEEKDAY_ABBR = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"] as const;
 
@@ -32,7 +32,7 @@ export function getStorageKey(year: number, month: number) {
 export function parseStorageKey(key: string) {
   const match = /^payments-(\d{4})-(\d{2})$/.exec(key);
 
-  if (!match) {
+  if (!match || Number(match[2]) < 1 || Number(match[2]) > 12) {
     return null;
   }
 
@@ -65,4 +65,21 @@ export function formatLongDate(year: number, month: number, day: number) {
   const monthName = MONTHS[month - 1];
 
   return `${weekday}, ${day} de ${monthName} de ${year}`;
+}
+
+export function weekDays(year: number, month: number, index: number) {
+  const start = 1 - getWeekdayIndex(year, month, 1) + index * 7;
+  return Array.from({ length: 7 }, (_, i) => start + i);
+}
+
+export function calendarDate(year: number, month: number, offset: number) {
+  const date = new Date(year, month - 1, offset);
+  return { year: date.getFullYear(), month: date.getMonth() + 1, day: date.getDate() };
+}
+
+export function getVisibleDays(year: number, month: number, mode: PaymentPeriod, period: Period, weekIndex: number) {
+  if (mode === "fortnightly") return getPeriodDays(year, month, period);
+  const all = Array.from({ length: getDaysInMonth(year, month) }, (_, index) => index + 1);
+  if (mode !== "weekly") return all;
+  return weekDays(year, month, Math.min(weekIndex, Math.floor((getWeekdayIndex(year, month, 1) + all.length - 1) / 7)));
 }
