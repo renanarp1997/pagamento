@@ -2,7 +2,7 @@ import { summarizeMonth } from "../lib/payments.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { buildAnnualSummary } from "../lib/annual-summary.ts";
-import { createBackup, importBackup, migrateBackup, SETTINGS_KEY, type StorageLike } from "../lib/backup.ts";
+import { parseBackupFile, HISTORY_KEY, createBackup, importBackup, migrateBackup, SETTINGS_KEY, type StorageLike } from "../lib/backup.ts";
 import { applyBulkUpdate, clearCalendarDays, duplicateMonthData, matchesSavedMonth } from "../lib/data-actions.ts";
 import type { MonthData } from "../types/payment.ts";
 
@@ -165,4 +165,62 @@ test("falha por falta de espaço durante substituição recupera dados anteriore
   local.setItem=(key,value)=>{if(key==="quinzena-payment-history-v1")throw Error("quota"); write(key,value)};
   assert.throws(()=>importBackup(local,createBackup(new MemoryStorage()),"replace"));
   assert.equal(local.getItem("payments-2026-07"),before);
+});
+
+test("restauração completa preserva a escala, os valores originais e as versões", () => {
+  const original = new MemoryStorage();
+  const settings = {period:"weekly",rateBasis:"daily",dailyValue:100.25,halfDayValue:42.75,
+    periodValue:100.25,workDaysPerPeriod:1,weekdays:[0,1,4,6],halfWeekdays:[0,6]};
+  const rates = {fullDay:94,halfDay:45,weekdays:[1,2,3,4,5],halfWeekdays:[5]};
+  const data = {...month,closed:{"2026-07-01":rates},savedRates:{"2026-07-02":rates}};
+  original.setItem("payments-2026-07", JSON.stringify(data));
+  original.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  original.setItem("quinzena-theme","dark");
+  original.setItem(HISTORY_KEY, JSON.stringify([{id:"antigo",action:"Edição",before:data,beforeRates:rates,year:2026,month:7,createdAt:new Date().toISOString()}]));
+  const backup = createBackup(original);
+  const parsed = parseBackupFile("\uFEFF"+JSON.stringify(backup));
+  const restored = new MemoryStorage();
+  importBackup(restored,parsed,"replace");
+  assert.equal(importBackup(restored,parsed,"merge"),0);
+  assert.deepEqual(createBackup(restored,new Date(backup.exportedAt)),backup);
+});
+
+test("conflitos mantêm os dias locais e guardam uma única cópia da versão importada", () => {
+  const local = new MemoryStorage();
+  const remote = new MemoryStorage();
+  const key = "payments-2026-07";
+  const locked = {"2026-07-01":{fullDay:94,halfDay:45}};
+  local.setItem(key, JSON.stringify({first:{1:"V",2:"P",3:"O"},second:{},daySettings:{},closed:locked}));
+  remote.setItem(key, JSON.stringify({first:{1:"M",2:"M",3:"V"},second:{},daySettings:{},closed:{"2026-07-01":{fullDay:200,halfDay:80}}}));
+  const backup = createBackup(remote);
+  assert.equal(importBackup(local,backup,"merge"),2);
+  importBackup(local,backup,"merge");
+  const result = createBackup(local);
+  assert.deepEqual(result.calendarEntries[0].data.first,{1:"V",2:"M",3:"O"});
+  assert.deepEqual(result.calendarEntries[0].data.closed,locked);
+  assert.equal(result.history.length,1);
+  assert.deepEqual((result.history[0] as {before:MonthData}).before,backup.calendarEntries[0].data);
+});
+
+test("arquivos truncados, incompletos ou com escala inválida não podem apagar dados", () => {
+  const local = new MemoryStorage();
+  local.setItem("payments-2026-07",JSON.stringify(month));
+  const backup = createBackup(local);
+  for (const raw of ["{", "[]", "null", JSON.stringify({...backup,history:undefined}),
+    JSON.stringify({...backup,backupVersion:undefined}), JSON.stringify({...backup,preferences:{theme:"xxx"}})]) {
+    assert.throws(()=>parseBackupFile(raw));
+  }
+  for (const halfWeekdays of [[1,1],[6]]) {
+    assert.throws(()=>importBackup(local,{...backup,settings:{period:"daily",dailyValue:94,halfDayValue:45,
+      periodValue:94,workDaysPerPeriod:1,weekdays:[1,2],halfWeekdays}},"replace"));
+  }
+  assert.throws(()=>importBackup(local, createBackup(new MemoryStorage()),"replace"));
+  assert.deepEqual(createBackup(local).calendarEntries,backup.calendarEntries);
+});
+
+test("identificadores iguais só podem ser deduplicados quando o conteúdo coincide", () => {
+  const backup = createBackup(new MemoryStorage());
+  const item = {id:"hist",action:"Teste",year:2026,month:7,createdAt:new Date().toISOString(),before:month};
+  assert.equal(migrateBackup({...backup,history:[item,item]}).history.length,1);
+  assert.throws(()=>migrateBackup({...backup,history:[item,{...item,action:"Outra alteração"}]}));
 });

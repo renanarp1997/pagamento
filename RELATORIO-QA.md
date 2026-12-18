@@ -1,3 +1,31 @@
+# One Blond — terceira auditoria
+
+## Escopo e resultados
+
+Correções de apresentação dos relatórios, responsividade e integridade dos backups. Nenhuma alteração no cálculo da remuneração. Os 45 testes existentes foram preservados e seis foram adicionados. Os 51 passaram, assim como ESLint, TypeScript e o build de produção. O build informou que a base do Browserslist está desatualizada.
+
+### PDF e exportações
+
+O calendário agora divide a altura disponível entre quatro, cinco ou seis linhas, deixando 7 mm livres antes do rodapé. O cabeçalho usa o arquivo logo.png do projeto. A tabela tem larguras definidas, quebra de texto e cabeçalho repetido. Os cartões ajustam o tamanho do texto à largura disponível. A análise e os destaques agora dividem uma página e os empates incluem todos os líderes.
+
+No cenário de agosto de 2026, com seis linhas de calendário e uma observação longa sem espaços, o PDF passou de dez páginas para três. Os valores de R$ 188,00 em cada quinzena e R$ 376,00 no mês coincidiram nas saídas. O empate entre segunda e terça foi confirmado no texto e na renderização. Os sete CSV apresentaram 31 datas e o mesmo SHA-256. O PNG usa uma cópia do relatório de 860 px de largura para preservar a legibilidade em celulares.
+
+O teste de estresse usou 31 observações longas e valores altos. O PDF gerou seis páginas, com os 31 marcadores de fim presentes. A área do rodapé foi conferida com PDF.js. A imagem de 860 × 13.634 pixels incluiu o resumo final. Os arquivos são sintéticos.
+
+### Playwright
+
+A execução utilizou um build de produção local no Edge com Playwright, nas larguras de 320, 360, 390, 414, 768, 1024 e 1920 pixels. Foram verificadas as rotas /, /setup, /settings, /calculator, /history e /annual. A rodada incluiu os temas claro e escuro, os formulários de pagamento, o conversor, os calendários semanal, quinzenal e mensal, o histórico expandido, a edição individual, faltas, feriados, edição em lote, limpeza, desfazer, importação e exportação. O teste gerou PDF, PNG e CSV em cada largura.
+
+A observação sem espaços expandia o cartão do histórico para quase quatro mil pixels. Foram corrigidos a largura das colunas e o fluxo do texto. Também foram ajustados os controles dos dias e a rolagem interna dos diálogos. Na rodada final não foram detectados estouros horizontais nos elementos verificados nem erros no console. A rolagem interna do gráfico anual foi mantida. A revisão visual foi amostral em navegador, sem aparelhos físicos ou impressão em papel.
+
+### Backup
+
+A importação verifica o formato do arquivo, escalas e meios períodos, datas, configurações, referências a feriados e versões do histórico. A mesclagem protege dados locais em conflito e guarda o mês importado no histórico, evitando versões repetidas. Identificadores iguais com conteúdos divergentes interrompem a importação. A restauração por substituição continua exigindo confirmação e a recuperação após falha de gravação foi testada. Arquivos truncados e incompletos foram recusados no navegador. A restauração do cenário com 31 observações recuperou os 31 registros.
+
+---
+
+# Auditorias anteriores
+
 # One Blond — segunda auditoria de 18/12/2026
 
 ## Resultados da segunda quinzena de dezembro de 2026

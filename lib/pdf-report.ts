@@ -1,3 +1,5 @@
+import logo from "@/logo.png";
+import { calendarRowHeight, contentBottom, weekdayInsight } from "./report-layout";
 import { jsPDF } from "jspdf";
 import autoTable from "jspdf-autotable";
 import { formatCurrency } from "@/lib/format";
@@ -27,60 +29,55 @@ export async function generatePremiumPdf(report: ExportReport) {
   const generated = new Date();
   const stats = calculateStatistics(report);
 
-  drawHeader(pdf, report, generated);
+  const image = new Image();
+  image.src = logo.src;
+  await image.decode();
+  drawHeader(pdf, report, generated, image);
   drawHero(pdf, report, 48);
   drawSummaryCards(pdf, report, 91);
-  drawPeriodCards(pdf, report, 154);
-  drawCalendar(pdf, report, 220);
+  drawPeriodCards(pdf, report, 150);
+  drawCalendar(pdf, report, 215);
 
   pdf.addPage();
-  drawSectionHeading(pdf, "Registro de trabalho", "Detalhamento diário de pagamentos", 18);
-  drawWorkLog(pdf, report, 32);
+  drawSectionHeading(pdf, "Registro de trabalho", "Detalhamento diário de pagamentos", 15);
+  drawWorkLog(pdf, report, 25);
 
   pdf.addPage();
-  drawSectionHeading(pdf, "Análise financeira", "Composição da receita e indicadores operacionais", 18);
-  drawPaymentBreakdown(pdf, report, 34);
-  drawStatistics(pdf, report, stats, 100);
-  drawCharts(pdf, report, stats, 171);
-
-  pdf.addPage();
-  drawSectionHeading(pdf, "Insights do mês", "Leituras automáticas baseadas na sua atividade", 18);
-  drawInsights(pdf, report, stats, 38);
-  drawMethodology(pdf, report, 118);
-
+  drawSectionHeading(pdf, "Análise financeira", report.monthYear, 14);
+  drawPaymentBreakdown(pdf, report, 24);
+  drawStatistics(pdf, report, stats, 85);
+  drawCharts(pdf, report, stats, 153);
+  drawInsights(pdf, report, stats, 241);
   addFooters(pdf, generated);
   return pdf;
 }
 
-function drawHeader(pdf: Pdf, report: ExportReport, generated: Date) {
+function drawHeader(pdf: Pdf, report: ExportReport, generated: Date, image: HTMLImageElement) {
   pdf.setFillColor(...C.ink);
   pdf.roundedRect(M, 14, CONTENT_W, 26, 4, 4, "F");
-  pdf.setFillColor(...C.green);
-  pdf.circle(25, 27, 5, "F");
+  pdf.addImage(image, "PNG", M + 5, 20, 14, 14, "one-blond", "FAST");
   pdf.setTextColor(...C.white);
   pdf.setFont("helvetica", "bold");
-  pdf.setFontSize(6);
-  pdf.text("QC", 25, 28.8, { align: "center" });
   pdf.setFontSize(14);
-  pdf.text("ONE BLOND", 35, 24);
+  pdf.text("ONE BLOND", 39, 24);
   pdf.setFont("helvetica", "normal");
   pdf.setFontSize(8);
   pdf.setTextColor(203, 213, 225);
-  pdf.text("Relatório Financeiro", 35, 31);
+  pdf.text("Relatório Financeiro", 39, 31);
 
   pdf.setFontSize(7);
-  pdf.text(`${report.monthName}  •  ${report.year}`, 194, 22, { align: "right" });
-  pdf.text(`Gerado em ${formatDate(generated)} às ${formatTime(generated)}`, 194, 28, { align: "right" });
-  pdf.text("v1.0  •  One Blond", 194, 34, { align: "right" });
+  pdf.text(`${report.monthName}  •  ${report.year}`, 186, 25, { align: "right" });
+  pdf.text(`Gerado em ${formatDate(generated)} às ${formatTime(generated)}`, 186, 31, { align: "right" });
+
 }
 
 function drawHero(pdf: Pdf, report: ExportReport, y: number) {
   card(pdf, M, y, CONTENT_W, 35, C.greenSoft);
   label(pdf, "TOTAL DO MÊS", M + 8, y + 9, C.green);
-  text(pdf, formatCurrency(report.monthlyTotal), M + 8, y + 23, 25, "bold", C.green);
-  text(pdf, `${report.monthly.attended} de ${report.monthly.expected} dias previstos`, 194, y + 13, 9, "bold", C.ink, "right");
-  text(pdf, `${report.monthlyWorkedPercentage}%`, 194, y + 22, 14, "bold", C.green, "right");
-  progress(pdf, 126, y + 27, 68, report.monthlyWorkedPercentage, C.green);
+  text(pdf, formatCurrency(report.monthlyTotal), M + 8, y + 23, 25, "bold", C.green, "left", 98);
+  text(pdf, `${report.monthly.attended} de ${report.monthly.expected} dias previstos`, 186, y + 13, 9, "bold", C.ink, "right");
+  text(pdf, `${report.monthlyWorkedPercentage}%`, 186, y + 22, 14, "bold", C.green, "right");
+  progress(pdf, 126, y + 27, 60, report.monthlyWorkedPercentage, C.green);
 }
 
 function drawSummaryCards(pdf: Pdf, report: ExportReport, y: number) {
@@ -102,9 +99,9 @@ function drawSummaryCards(pdf: Pdf, report: ExportReport, y: number) {
     pdf.setFillColor(...item.tone);
     pdf.circle(x + 7, y + 18, 2.2, "F");
     label(pdf, item.title, x + 12, y + 19.5, C.muted);
-    text(pdf, item.value, x + 6, y + 31, index === 3 ? 13 : 18, "bold", C.ink);
+    text(pdf, item.value, x + 6, y + 31, index === 3 ? 13 : 18, "bold", C.ink, "left", w - 12);
     text(pdf, item.detail, x + 6, y + 38, 7, "normal", C.muted);
-    if (item.total) text(pdf, item.total, x + 6, y + 47, 9, "bold", item.tone);
+    if (item.total) text(pdf, item.total, x + 6, y + 47, 9, "bold", item.tone, "left", w - 12);
   });
 }
 
@@ -118,8 +115,8 @@ function drawPeriodCards(pdf: Pdf, report: ExportReport, y: number) {
   ].forEach((period, index) => {
     const x = M + index * (w + gap);
     card(pdf, x, y + 10, w, 48);
-    text(pdf, period.name, x + 7, y + 20, 11, "bold", C.ink);
-    text(pdf, formatCurrency(period.summary.total), x + w - 7, y + 20, 12, "bold", C.green, "right");
+    text(pdf, period.name, x + 7, y + 20, 10, "bold", C.ink, "left", 32);
+    text(pdf, formatCurrency(period.summary.total), x + w - 7, y + 20, 12, "bold", C.green, "right", w - 49);
     const items = [
       ["Trabalhados", String(period.summary.workedDays)],
       ["Inteiros", String(period.summary.fullDays)],
@@ -140,8 +137,8 @@ function drawPeriodCards(pdf: Pdf, report: ExportReport, y: number) {
 function drawCalendar(pdf: Pdf, report: ExportReport, y: number) {
   drawSectionHeading(pdf, "Calendário do mês", "Verde: inteiro  •  Amarelo: meio período  •  Cinza: sem trabalho", y);
   const cellW = CONTENT_W / 7;
-  const cellH = 10.5;
   const startDay = new Date(report.year, report.month - 1, 1).getDay();
+  const cellH = calendarRowHeight(y, startDay, report.days.length);
   const weekdays = ["DOM", "SEG", "TER", "QUA", "QUI", "SEX", "SÁB"];
   weekdays.forEach((day, index) => label(pdf, day, M + index * cellW + cellW / 2, y + 10, C.muted, "center"));
   report.days.forEach((entry) => {
@@ -152,28 +149,39 @@ function drawCalendar(pdf: Pdf, report: ExportReport, y: number) {
     const cy = y + 14 + row * cellH;
     const fill = entry.status === "V" ? C.greenSoft : entry.status === "M" ? C.yellowSoft : C.soft;
     card(pdf, x, cy, cellW - 2, cellH - 1, fill, 2);
-    text(pdf, String(entry.day).padStart(2, "0"), x + 4, cy + 6.3, 8, "bold", C.ink);
+    text(pdf, String(entry.day).padStart(2, "0"), x + 4, cy + cellH / 2 + 0.5, 8, "bold", C.ink);
     pdf.setFillColor(...(entry.status === "V" ? C.green : entry.status === "M" ? C.yellow : C.muted));
-    pdf.circle(x + cellW - 7, cy + 5, 1.5, "F");
+    pdf.circle(x + cellW - 7, cy + cellH / 2 - 0.5, 1.5, "F");
   });
 }
 
 function drawWorkLog(pdf: Pdf, report: ExportReport, y: number) {
   autoTable(pdf, {
     startY: y,
-    margin: { left: M, right: M, bottom: 18 },
+    margin: { left: M, right: M, top: 16, bottom: pdf.internal.pageSize.getHeight() - contentBottom },
+    rowPageBreak: "avoid",
+    showHead: "everyPage",
     head: [["Data", "Dia", "Status / detalhes", "Pagamento"]],
     body: report.days.map((day) => [day.date, day.weekday, [day.statusLabel, ...(day.details ?? [])].join(" — "), formatCurrency(day.value)]),
     theme: "plain",
-    styles: { font: "helvetica", fontSize: 8, cellPadding: 3.2, textColor: C.ink },
+    styles: { font: "helvetica", fontSize: 8, overflow: "linebreak", cellPadding: { horizontal: 2, vertical: 1.5 }, textColor: C.ink },
     headStyles: { fillColor: C.ink, textColor: C.white, fontStyle: "bold" },
     alternateRowStyles: { fillColor: C.soft },
-    columnStyles: { 3: { halign: "right", fontStyle: "bold", textColor: C.green } },
+    columnStyles: {
+      0: { cellWidth: 25 },
+      1: { cellWidth: 14 },
+      2: { cellWidth: CONTENT_W - 25 - 14 - 39 },
+      3: { cellWidth: 39, halign: "right", fontStyle: "bold", textColor: C.green }
+    },
     didParseCell: (hook) => {
+      if (hook.column.index === 3) {
+        hook.cell.styles.halign = "right";
+        if (String(hook.cell.raw).length > 17) hook.cell.styles.fontSize = 7;
+      }
       if (hook.section === "body" && hook.column.index === 2) {
         const value = String(hook.cell.raw);
         hook.cell.styles.textColor = value === "Inteiro" ? C.green : value === "Meio" ? C.yellow : C.muted;
-        hook.cell.styles.fontStyle = "bold";
+        hook.cell.styles.fontStyle = value.length > 24 ? "normal" : "bold";
       }
     }
   });
@@ -193,27 +201,27 @@ function drawPaymentBreakdown(pdf: Pdf, report: ExportReport, y: number) {
     const ry = y + 22 + index * 8;
     text(pdf, row[0], M + 8, ry, 8, "normal", C.muted);
     text(pdf, row[1], M + 82, ry, 8, "normal", C.ink);
-    text(pdf, row[2], 194, ry, 9, "bold", C.ink, "right");
+    text(pdf, row[2], 186, ry, 9, "bold", C.ink, "right");
   });
   pdf.setDrawColor(...C.line);
-  pdf.line(M + 8, y + 47, 194, y + 47);
-  text(pdf, "TOTAL", M + 8, y + 52.5, 9, "bold", C.ink);
-  text(pdf, formatCurrency(report.monthlyTotal), 194, y + 52.5, 13, "bold", C.green, "right");
+  pdf.line(M + 8, y + 44, 186, y + 44);
+  text(pdf, "TOTAL", M + 8, y + 51, 9, "bold", C.ink);
+  text(pdf, formatCurrency(report.monthlyTotal), 186, y + 51, 13, "bold", C.green, "right");
 }
 
 type Statistics = ReturnType<typeof calculateStatistics>;
 
 function drawStatistics(pdf: Pdf, report: ExportReport, stats: Statistics, y: number) {
-  drawSectionHeading(pdf, "Dashboard estatístico", "Indicadores de ritmo, frequência e eficiência", y);
+  drawSectionHeading(pdf, "Indicadores do mês", "Indicadores de ritmo, frequência e eficiência", y);
   const metrics = [
     ["Dias trabalhados", String(report.monthlyWorkedDays)],
     ["Percentual trabalhado", `${report.monthlyWorkedPercentage}%`],
     ["Receita / dia trabalhado", formatCurrency(report.monthlyAvgPerWorkedDay)],
     ["Receita / dia calendário", formatCurrency(report.monthlyAvgPerCalendarDay)],
-    ["Maior sequência de trabalho", `${stats.longestWork} dias`],
-    ["Maior sequência de folga", `${stats.longestBreak} dias`],
+    ["Dias seguidos de trabalho", `${stats.longestWork} dias`],
+    ["Dias seguidos de folga", `${stats.longestBreak} dias`],
     ["Sextas trabalhadas", String(stats.weekdayCounts[5])],
-    ["Fins de semana trabalhados", String(stats.weekdayCounts[0] + stats.weekdayCounts[6])]
+    ["Sábados e domingos", String(stats.weekdayCounts[0] + stats.weekdayCounts[6])]
   ];
   const w = (CONTENT_W - 9) / 4;
   metrics.forEach(([name, value], index) => {
@@ -222,8 +230,8 @@ function drawStatistics(pdf: Pdf, report: ExportReport, stats: Statistics, y: nu
     const x = M + col * (w + 3);
     const my = y + 10 + row * 28;
     card(pdf, x, my, w, 24);
-    label(pdf, name, x + 5, my + 7, C.muted);
-    text(pdf, value, x + 5, my + 17, 12, "bold", C.ink);
+    text(pdf, name.toUpperCase(), x + 4, my + 7, 6.5, "bold", C.muted, "left", w - 8);
+    text(pdf, value, x + 4, my + 17, 12, "bold", C.ink, "left", w - 8);
   });
 }
 
@@ -241,8 +249,8 @@ function drawWeekdayBars(pdf: Pdf, x: number, y: number, w: number, h: number, c
   const max = Math.max(...counts, 1);
   counts.forEach((count, index) => {
     const by = y + 18 + index * 6.5;
-    label(pdf, ["D", "S", "T", "Q", "Q", "S", "S"][index], x + 6, by + 3, C.muted);
-    progress(pdf, x + 12, by, w - 23, (count / max) * 100, C.green, 2.8);
+    label(pdf, ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"][index], x + 6, by + 3, C.muted);
+    progress(pdf, x + 15, by, w - 26, (count / max) * 100, C.green, 2.8);
     text(pdf, String(count), x + w - 6, by + 3, 7, "bold", C.ink, "right");
   });
 }
@@ -282,41 +290,22 @@ function drawIncomeComparison(pdf: Pdf, x: number, y: number, w: number, h: numb
     const barH = (value / max) * 30;
     pdf.setFillColor(...C.green);
     pdf.roundedRect(bx, y + 47 - barH, 14, barH, 2, 2, "F");
-    text(pdf, formatCurrency(value), bx + 7, y + 53, 6.5, "bold", C.ink, "center");
+    text(pdf, formatCurrency(value), bx + 7, y + 53, 6.5, "bold", C.ink, "center", 21);
     label(pdf, String(name), bx + 7, y + 61, C.muted, "center");
   });
 }
 
 function drawInsights(pdf: Pdf, report: ExportReport, stats: Statistics, y: number) {
-  const bestDay = stats.weekdayCounts.indexOf(Math.max(...stats.weekdayCounts));
-  const names = ["domingos", "segundas", "terças", "quartas", "quintas", "sextas", "sábados"];
-  const higherPeriod = report.second.total > report.first.total ? "segunda" : report.second.total < report.first.total ? "primeira" : null;
-  const insights = [
-    `Você trabalhou em ${report.monthlyWorkedPercentage}% dos dias previstos.`,
-    higherPeriod ? `A ${higherPeriod} quinzena gerou a maior receita do período.` : "As duas quinzenas geraram a mesma receita.",
-    !report.monthlyWorkedDays ? "Nenhum dia trabalhado." : `${names[bestDay][0].toUpperCase()}${names[bestDay].slice(1)} foram os dias mais frequentes de trabalho.`,
-    `A renda média por dia trabalhado foi de ${formatCurrency(report.monthlyAvgPerWorkedDay)}.`,
-    report.monthlyWorkedPercentage >= 50 ? "A produtividade mensal foi de pelo menos 50%." : "A produtividade mensal ficou abaixo de 50%."
-  ];
-  insights.forEach((insight, index) => {
-    const iy = y + index * 15;
-    card(pdf, M, iy, CONTENT_W, 11, index === 0 ? C.greenSoft : C.soft, 2.5);
-    pdf.setFillColor(...(index === 0 ? C.green : C.ink));
-    pdf.circle(M + 6, iy + 5.5, 2, "F");
-    text(pdf, insight, M + 12, iy + 7, 9, index === 0 ? "bold" : "normal", C.ink);
-  });
-}
-
-function drawMethodology(pdf: Pdf, report: ExportReport, y: number) {
-  card(pdf, M, y, CONTENT_W, 48);
-  text(pdf, "Sobre este relatório", M + 8, y + 11, 11, "bold", C.ink);
-  const copy = [
-    "Este documento consolida os registros do calendário do One Blond.",
-    `Faltas: ${report.monthly.absences} • Feriados: ${report.monthly.holidays} • Pendentes: ${report.monthly.pending} • Dias previstos: ${report.monthly.expected}`,
-    "Percentuais e médias são derivados exclusivamente dos dados registrados no mês selecionado.",
-    "Revise os lançamentos antes de utilizar este relatório para fins contábeis."
-  ];
-  copy.forEach((line, index) => text(pdf, line, M + 8, y + 21 + index * 7, 8, "normal", C.muted));
+  const { first, second, monthly } = report;
+  const comparison = first.total === second.total
+    ? "As duas quinzenas geraram a mesma receita."
+    : "A " + (first.total > second.total ? "primeira" : "segunda") + " quinzena gerou mais receita.";
+  card(pdf, M, y, CONTENT_W, 34, C.greenSoft);
+  text(pdf, "Destaques do mês", M + 6, y + 8, 10, "bold", C.green);
+  text(pdf, weekdayInsight(stats.weekdayCounts), M + 6, y + 15, 9, "bold", C.ink, "left", CONTENT_W - 12);
+  text(pdf, comparison + " Presença de " + monthly.workedPercentage + "% nos dias previstos.", M + 6, y + 22, 8, "normal", C.ink);
+  text(pdf, "Faltas: " + monthly.absences + "   •   Feriados: " + monthly.holidays + "   •   Pendentes: " + monthly.pending +
+    "   •   Dias previstos: " + monthly.expected, M + 6, y + 29, 8, "normal", C.muted);
 }
 
 function calculateStatistics(report: ExportReport) {
@@ -355,7 +344,7 @@ function addFooters(pdf: Pdf, generated: Date) {
 
 function drawSectionHeading(pdf: Pdf, title: string, subtitle: string, y: number) {
   text(pdf, title, M, y + 3, 11, "bold", C.ink);
-  text(pdf, subtitle, 194, y + 3, 7, "normal", C.muted, "right");
+  text(pdf, subtitle, PAGE_W - M, y + 3, 7, "normal", C.muted, "right");
 }
 
 function card(pdf: Pdf, x: number, y: number, w: number, h: number, fill: RGB = C.white, radius = 3) {
@@ -378,14 +367,18 @@ function label(pdf: Pdf, value: string, x: number, y: number, color: RGB, align:
   text(pdf, value.toUpperCase(), x, y, 6.5, "bold", color, align);
 }
 
-function text(pdf: Pdf, value: string, x: number, y: number, size: number, weight: "normal" | "bold", color: RGB, align: "left" | "center" | "right" = "left") {
+function text(pdf: Pdf, value: string, x: number, y: number, size: number, weight: "normal" | "bold", color: RGB, align: "left" | "center" | "right" = "left", maxWidth = CONTENT_W) {
   pdf.setFont("helvetica", weight);
   pdf.setFontSize(size);
+  const width = pdf.getTextWidth(value);
+  if (width > maxWidth) pdf.setFontSize(size * maxWidth / width);
   pdf.setTextColor(...color);
   pdf.text(value, x, y, { align });
 }
 
 function drawArc(pdf: Pdf, cx: number, cy: number, radius: number, start: number, end: number, color: RGB) {
+  if (end <= start) return;
+  pdf.setLineCap("round");
   const steps = Math.max(2, Math.ceil((end - start) * 16));
   pdf.setDrawColor(...color);
   pdf.setLineWidth(4);
@@ -394,6 +387,7 @@ function drawArc(pdf: Pdf, cx: number, cy: number, radius: number, start: number
     const b = start + ((end - start) * (index + 1)) / steps;
     pdf.line(cx + Math.cos(a) * radius, cy + Math.sin(a) * radius, cx + Math.cos(b) * radius, cy + Math.sin(b) * radius);
   }
+  pdf.setLineCap("butt");
   pdf.setLineWidth(0.2);
 }
 

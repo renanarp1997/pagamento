@@ -14,7 +14,7 @@ body {
   @apply bg-slate-50 text-slate-950 antialiased dark:bg-slate-950 dark:text-slate-50;
   min-width: 320px;
   overflow-x: hidden;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   font-weight: 500;
   font-synthesis: none;
 }
@@ -141,3 +141,19 @@ input {
   size: A4;
   margin: 16mm;
 }
+
+/* Valores, palavras longas e observações precisam caber nas colunas estreitas. */
+fieldset, select, input, textarea { min-width: 0; max-width: 100%; }
+[role="dialog"] textarea { resize: vertical; }
+@media (max-height: 500px) {
+  .export-modal-enter > header, .export-modal-enter > footer { padding-block: 0.4rem; }
+  .export-modal-enter > footer { max-height: 35dvh; overflow-y: auto; }
+  [role="dialog"] > header, [role="dialog"] > footer { max-height: 30dvh; overflow-y: auto; }
+}
+
+/* A cópia para PNG usa as mesmas colunas em qualquer largura da tela. */
+.png-report { width: 860px; padding: 32px; color: #0f172a; }
+.png-report .report-row { display: grid; grid-template-columns: 110px 70px minmax(0,1fr) 120px; gap: 12px; }
+.png-report .report-row > div > span { display: none; }
+.png-report .report-row > div:last-child { text-align: right; }
+.png-report .report-trio { grid-template-columns: repeat(3, minmax(0, 1fr)); }

@@ -17,8 +17,8 @@ export function HistoryCard({ month, rates }: HistoryCardProps) {
   const summary = summarizeMonth(month.data, rates, month.year, month.month);
 
   return (
-    <article className="rounded-3xl border border-slate-200 bg-white/90 p-4 shadow-lg shadow-slate-900/5 transition hover:-translate-y-1 hover:shadow-soft dark:border-slate-800 dark:bg-slate-900/90 sm:p-5">
-      <button type="button" onClick={() => setOpen((current) => !current)} className="w-full text-left">
+    <article className="min-w-0 rounded-3xl border border-slate-200 bg-white/90 p-4 shadow-lg shadow-slate-900/5 transition hover:-translate-y-1 hover:shadow-soft dark:border-slate-800 dark:bg-slate-900/90 sm:p-5">
+      <button type="button" aria-expanded={open} onClick={() => setOpen((current) => !current)} className="w-full text-left">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-2xl font-black text-slate-950 dark:text-white">{formatMonthYear(month.year, month.month)}</h2>
@@ -43,7 +43,7 @@ export function HistoryCard({ month, rates }: HistoryCardProps) {
             <div key={date} className="rounded-2xl border border-slate-200 p-4 text-sm dark:border-slate-800">
               <p className="font-black">{new Intl.DateTimeFormat("pt-BR").format(new Date(`${date}T12:00:00`))} — {configuration.workStatus === "absence" ? "Falta" : configuration.holiday?.isHoliday ? `Feriado: ${configuration.holiday.name ?? ""}` : "Dia configurado"}</p>
               {configuration.absence?.reason ? <p className="mt-1 text-slate-500">Motivo: {configuration.absence.reason}</p> : null}
-              {configuration.observation ? <p className="mt-1 break-words text-slate-500">Observação: {configuration.observation}</p> : null}
+              {configuration.observation ? <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere] text-slate-500">Observação: {configuration.observation}</p> : null}
               {configuration.holiday ? <p className="mt-1 text-slate-500">Pagamento: {configuration.holiday.workedStatus === "pending" ? "Pendente" : paymentLabels[configuration.holiday.paymentType]}</p> : null}
               {configuration.valueOverride ? <p className="mt-1 text-slate-500">Alteração: {paymentLabels[configuration.valueOverride.type]} {formatCurrency(configuration.valueOverride.value ?? 0)}</p> : null}
             </div>
@@ -67,7 +67,7 @@ function Detail({ title, full, half, off }: { title: string; full: number; half:
   return (
     <div className="rounded-2xl bg-slate-50 p-4 dark:bg-slate-950/70">
       <p className="font-black text-slate-950 dark:text-white">{title}</p>
-      <div className="mt-3 grid grid-cols-3 gap-2 text-center text-sm font-bold">
+      <div className="mt-3 grid grid-cols-1 min-[390px]:grid-cols-3 gap-2 text-center text-sm font-bold">
         <span className="rounded-xl bg-emerald-50 px-2 py-2 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-200">Inteiros: {full}</span>
         <span className="rounded-xl bg-amber-50 px-2 py-2 text-amber-700 dark:bg-amber-400/10 dark:text-amber-200">Meios: {half}</span>
         <span className="rounded-xl bg-slate-100 px-2 py-2 text-slate-700 dark:bg-slate-800 dark:text-slate-200">Folga: {off}</span>

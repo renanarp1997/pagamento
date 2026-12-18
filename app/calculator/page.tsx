@@ -127,14 +127,14 @@ export default function CalculatorPage() {
       <section className="grid gap-4 sm:gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="flex min-w-0 flex-col gap-4 sm:gap-6">
           <section className="relative overflow-hidden rounded-3xl bg-slate-950 p-5 text-white shadow-[0_24px_70px_rgba(15,23,42,0.18)] dark:bg-white dark:text-slate-950 sm:rounded-[28px] sm:p-8">
-            <div className="pointer-events-none absolute -right-16 -top-24 h-64 w-64 rounded-full bg-teal-400/20 blur-3xl" />
-            <div className="flex flex-col gap-5 min-[460px]:flex-row min-[460px]:items-end min-[460px]:justify-between">
+            <div className="pointer-events-none absolute right-0 -top-24 h-64 w-64 rounded-full bg-teal-400/20 blur-3xl" />
+            <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
               <div className="relative min-w-0">
                 <p className="text-sm font-bold text-slate-200 dark:text-slate-700">Você irá receber</p>
                 <p key={summary.total} className="total-pop mt-2 break-words text-[clamp(2.5rem,13vw,4.5rem)] font-black leading-none tracking-[-0.045em]">{formatCurrency(summary.total)}</p>
                 <p className="mt-2 text-sm font-medium text-slate-200 dark:text-slate-700">Pagamento estimado para {periodDescription(settings.period)}</p>
               </div>
-              <div className="relative flex items-center justify-between rounded-2xl border border-white/10 bg-white/10 px-4 py-3 backdrop-blur dark:border-slate-200 dark:bg-slate-100 min-[460px]:block min-[460px]:px-5 min-[460px]:py-4 min-[460px]:text-right">
+              <div className="relative flex items-center justify-between rounded-2xl border border-white/10 bg-white/10 px-4 py-3 backdrop-blur dark:border-slate-200 dark:bg-slate-100 sm:block sm:px-5 sm:py-4 sm:text-right">
                 <p className="text-3xl font-black text-teal-300 dark:text-teal-700">{summary.workedPercentage}%</p>
                 <p className="mt-1 text-xs font-bold text-slate-200 dark:text-slate-700">{summary.attended} de {summary.expected} previstos</p>
               </div>

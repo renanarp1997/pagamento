@@ -99,9 +99,9 @@ export function PaymentSettingsForm({ initialValues, onSave, onCancel, onboardin
           {errors.schedule && <p role="alert" className="text-rose-600">{errors.schedule}</p>}
         </fieldset>
         {(draft.period === "monthly" || draft.period === "fortnightly") && <div className="flex flex-wrap gap-3">
-          <label>Mês de referência <input type="month" className="max-w-full rounded-lg bg-transparent p-2" value={year + "-" + month}
+          <label className="min-w-0 max-w-full">Mês de referência <input type="month" className="max-w-full rounded-lg bg-transparent p-2" value={year + "-" + month}
             onChange={e => { if (e.target.value) setReference(e.target.value + "-" + half); }} /></label>
-          {draft.period === "fortnightly" && <select className="rounded-lg bg-white p-2 dark:bg-slate-900" aria-label="Quinzena de referência" value={half}
+          {draft.period === "fortnightly" && <select className="min-h-11 rounded-lg bg-white p-2 dark:bg-slate-900" aria-label="Quinzena de referência" value={half}
             onChange={e => setReference([year,month,e.target.value].join("-"))}><option value="first">1ª quinzena</option><option value="second">2ª quinzena</option></select>}
         </div>}
         <CurrencyField
@@ -197,7 +197,7 @@ function NumberField({ label, value, onChange, error }: { label: string; value: 
 }
 
 function Preview({ label, value, tone }: { label: string; value: number; tone: "emerald" | "amber" }) {
-  return <div className="mt-4 flex items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm dark:bg-slate-900"><span className="flex items-center gap-2 text-sm font-bold text-slate-600 dark:text-slate-300"><span className={`h-2.5 w-2.5 rounded-full ${tone === "emerald" ? "bg-emerald-500" : "bg-amber-400"}`} />{label}</span><span className="font-black">{formatCurrency(Number.isFinite(value) ? Math.max(0, value) : 0)}</span></div>;
+  return <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-white p-4 shadow-sm dark:bg-slate-900"><span className="flex items-center gap-2 text-sm font-bold text-slate-600 dark:text-slate-300"><span className={`h-2.5 w-2.5 rounded-full ${tone === "emerald" ? "bg-emerald-500" : "bg-amber-400"}`} />{label}</span><span className="font-black">{formatCurrency(Number.isFinite(value) ? Math.max(0, value) : 0)}</span></div>;
 }
 
 function validate(settings: PaymentSettings) {

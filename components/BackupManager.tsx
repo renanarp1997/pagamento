@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { countBackupRecords, createBackup, importBackup, migrateBackup, type OneBlondBackup } from "@/lib/backup";
+import { countBackupRecords, createBackup, importBackup, migrateBackup, parseBackupFile, type OneBlondBackup } from "@/lib/backup";
 import { PAYMENT_STORAGE_EVENT } from "@/hooks/useMonthPayment";
 import { PAYMENT_HISTORY_EVENT } from "@/lib/payment-history";
 import { useStorageWarning } from "@/hooks/useStorageWarning";
@@ -13,7 +13,14 @@ export function BackupManager() {
   const { isNearLimit } = useStorageWarning();
 
   function exportBackup() {
-    const blob = new Blob([JSON.stringify(createBackup(window.localStorage), null, 2)], { type: "application/json" });
+    let backup: OneBlondBackup;
+    try {
+      backup = migrateBackup(createBackup(window.localStorage));
+    } catch {
+      setMessage("Há registros locais inválidos. A exportação foi interrompida para evitar um backup incompleto.");
+      return;
+    }
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: "application/json" });
     const anchor = document.createElement("a");
     anchor.href = URL.createObjectURL(blob);
     anchor.download = `one-blond-backup-${new Date().toISOString().slice(0, 10)}.json`;
@@ -25,7 +32,7 @@ export function BackupManager() {
     if (!file) return;
     try {
       if (!file.name.toLowerCase().endsWith(".json")) throw new Error("Selecione um arquivo JSON.");
-      setPending(migrateBackup(JSON.parse(await file.text())));
+      setPending(parseBackupFile(await file.text()));
       setMessage("");
     } catch (error) {
       setPending(null);
@@ -38,8 +45,9 @@ export function BackupManager() {
   function apply(mode: "merge" | "replace") {
     if (!pending) return;
     if (mode === "replace" && !window.confirm("Substituir tudo? Os dados atuais do One Blond serão removidos antes da restauração.")) return;
-    try { importBackup(window.localStorage, pending, mode); } catch {
-      setMessage("Não foi possível restaurar o backup. Verifique o espaço disponível.");
+    let conflicts: number;
+    try { conflicts = importBackup(window.localStorage, pending, mode); } catch (error) {
+      setMessage(error instanceof Error && !(error instanceof DOMException) ? error.message : "Não foi possível restaurar o backup. Verifique o espaço disponível.");
       return;
     }
     window.dispatchEvent(new Event("quinzena-payment-settings-change"));
@@ -47,7 +55,7 @@ export function BackupManager() {
     window.dispatchEvent(new Event(PAYMENT_STORAGE_EVENT));
     window.dispatchEvent(new Event(PAYMENT_HISTORY_EVENT));
     setPending(null);
-    setMessage(mode === "merge" ? "Backup mesclado com sucesso." : "Backup restaurado com sucesso.");
+    setMessage(conflicts ? "Conflitos em " + conflicts + " dia(s). Registros locais mantidos e versão importada disponível no histórico." : mode === "merge" ? "Backup mesclado com sucesso." : "Backup restaurado com sucesso.");
   }
 
   return (

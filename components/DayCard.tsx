@@ -43,10 +43,10 @@ export function DayCard({ value, closed, day, month, year, status, configuration
   const statusIcon = pendingHoliday ? "★" : isAbsence ? "!" : status === "V" ? "✓" : status === "M" ? "½" : status === "P" ? "?" : "—";
 
   return (
-    <article className={`day-card-pop group relative min-h-[124px] min-w-0 rounded-2xl border shadow-md transition hover:z-10 hover:-translate-y-1 hover:shadow-xl sm:min-h-[134px] ${style} ${selected ? "ring-4 ring-cyan-400 ring-offset-2 dark:ring-cyan-300" : isToday(year, month, day) ? "ring-2 ring-teal-300 ring-offset-2 ring-offset-white dark:ring-teal-400 dark:ring-offset-slate-950" : ""}`}>
+    <article className={`day-card-pop group relative min-h-[134px] min-w-0 rounded-2xl border shadow-md transition hover:z-10 hover:-translate-y-1 hover:shadow-xl sm:min-h-[140px] ${style} ${selected ? "ring-4 ring-cyan-400 ring-offset-2 dark:ring-cyan-300" : isToday(year, month, day) ? "ring-2 ring-teal-300 ring-offset-2 ring-offset-white dark:ring-teal-400 dark:ring-offset-slate-950" : ""}`}>
       <button disabled={closed} type="button" onClick={selectionMode ? onSelect : onClick} aria-pressed={selectionMode ? selected : undefined} title={`${formatLongDate(year, month, day)}\n${label}\n${formatCurrency(value)}`} className="grid h-full w-full grid-rows-[auto_1fr_auto] overflow-hidden rounded-[inherit] px-1.5 py-1.5 text-center outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-teal-500/30 min-[380px]:px-2 sm:px-1 sm:py-2">
         <span className="sr-only">{selectionMode ? selected ? "Remover da seleção" : "Adicionar à seleção" : ""} {holidayName} {closed ? "Fechado" : ""}</span>
-        <span className="pr-5 text-[11px] font-black uppercase leading-none tracking-[0.08em] opacity-75">{WEEKDAY_ABBR[weekday]}</span>
+        <span className="pr-8 text-[11px] font-black uppercase leading-none tracking-[0.08em] opacity-75">{WEEKDAY_ABBR[weekday]}</span>
         <span className="self-center text-[32px] font-black leading-none">{day}</span>
         <span className="min-w-0">
           <span className="block break-words text-[9px] font-black uppercase leading-tight"><span aria-hidden="true">{statusIcon} </span>{label}</span>
@@ -58,7 +58,7 @@ export function DayCard({ value, closed, day, month, year, status, configuration
           </span>
         </span>
       </button>
-      {closed ? <span className="absolute right-1 top-1 text-xs" aria-label="Fechado">🔒</span> : selectionMode ? <span aria-hidden="true" className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-lg bg-cyan-500 text-xs font-black text-white">{selected ? "✓" : "+"}</span> : <button type="button" aria-label={`Configurar dia ${day}`} title="Configurar dia" onClick={(event) => { event.stopPropagation(); onConfigure(event.currentTarget); }} className="absolute right-1 top-1 grid h-6 w-6 place-items-center rounded-lg bg-white/85 text-xs font-black shadow-sm outline-none hover:bg-white focus-visible:ring-4 focus-visible:ring-teal-500/30 dark:bg-slate-950/80 sm:h-7 sm:w-7 sm:text-sm">⋮</button>}
+      {closed ? <span className="absolute right-0 top-0 text-xs" aria-label="Fechado">🔒</span> : selectionMode ? <span aria-hidden="true" className="absolute right-0 top-0 grid h-9 w-9 place-items-center rounded-lg bg-cyan-500 text-xs font-black text-white">{selected ? "✓" : "+"}</span> : <button type="button" aria-label={`Configurar dia ${day}`} title="Configurar dia" onClick={(event) => { event.stopPropagation(); onConfigure(event.currentTarget); }} className="absolute right-0 top-0 grid h-9 w-9 place-items-center rounded-lg bg-white/85 text-xs font-black shadow-sm outline-none hover:bg-white focus-visible:ring-4 focus-visible:ring-teal-500/30 dark:bg-slate-950/80 sm:h-8 sm:w-8 sm:text-sm">⋮</button>}
     </article>
   );
 }

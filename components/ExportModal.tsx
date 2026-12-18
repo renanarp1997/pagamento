@@ -17,7 +17,6 @@ import {
   getExportFilename
 } from "@/lib/export";
 import { formatCurrency } from "@/lib/format";
-import { generatePremiumPdf } from "@/lib/pdf-report";
 import type { MonthData, PaymentRates, PeriodSummary } from "@/types/payment";
 
 type ExportModalProps = {
@@ -83,6 +82,7 @@ export function ExportModal({ year, month, data, rates, isOpen, onClose }: Expor
     if (!hasData) return;
     setExporting("pdf");
     try {
+      const { generatePremiumPdf } = await import("@/lib/pdf-report");
       const pdf = await generatePremiumPdf(report);
       pdf.save(getExportFilename(report, "pdf"));
       showToast("success", "PDF gerado.");
@@ -138,6 +138,7 @@ export function ExportModal({ year, month, data, rates, isOpen, onClose }: Expor
       printWindow.document.body.innerHTML =
         '<p style="font: 16px sans-serif; padding: 24px;">Preparando PDF para impressão...</p>';
 
+      const { generatePremiumPdf } = await import("@/lib/pdf-report");
       const pdf = await generatePremiumPdf(report);
       pdf.autoPrint();
       printWindow.location.href = pdf.output("bloburl").toString();
@@ -157,7 +158,7 @@ export function ExportModal({ year, month, data, rates, isOpen, onClose }: Expor
       role="presentation"
     >
       <div
-        className="export-modal-enter flex h-[100dvh] w-full max-w-[860px] flex-col overflow-hidden bg-white shadow-[0_24px_80px_rgba(15,23,42,0.18)] sm:h-auto sm:max-h-[92vh] sm:rounded-[20px] sm:border sm:border-slate-200/80"
+        className="export-modal-enter text-slate-950 flex h-[100dvh] w-full max-w-[860px] flex-col overflow-hidden bg-white shadow-[0_24px_80px_rgba(15,23,42,0.18)] sm:h-auto sm:max-h-[92vh] sm:rounded-[20px] sm:border sm:border-slate-200/80"
         onClick={(event) => event.stopPropagation()}
         role="dialog"
         aria-modal="true"
@@ -214,7 +215,7 @@ export function ExportModal({ year, month, data, rates, isOpen, onClose }: Expor
 
             <section className="mt-8">
               <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">Estatísticas</h3>
-              <div className="mt-4 grid gap-4 sm:grid-cols-3">
+              <div className="report-trio mt-4 grid gap-4 sm:grid-cols-3">
                 <StatCard
                   label="Presença nos dias previstos"
                   value={`${report.monthly.attended} / ${report.monthly.expected}`}
@@ -262,7 +263,7 @@ export function ExportModal({ year, month, data, rates, isOpen, onClose }: Expor
             <section className="mt-8">
               <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">Detalhamento diário</h3>
               <div className="mt-4 overflow-hidden rounded-[20px] border border-slate-200">
-                <div className="hidden grid-cols-[110px_70px_minmax(0,1fr)_110px] gap-3 bg-slate-950 px-4 py-3 text-xs font-bold uppercase tracking-wide text-white sm:grid">
+                <div className="report-row hidden grid-cols-[110px_70px_minmax(0,1fr)_110px] gap-3 bg-slate-950 px-4 py-3 text-xs font-bold uppercase tracking-wide text-white sm:grid">
                   <span>Data</span>
                   <span>Dia</span>
                   <span>Status e detalhes</span>
@@ -270,22 +271,22 @@ export function ExportModal({ year, month, data, rates, isOpen, onClose }: Expor
                 </div>
                 <div className="divide-y divide-slate-200">
                   {report.days.map((entry) => (
-                    <div key={`daily-${entry.date}`} className="grid gap-2 bg-white px-4 py-3 text-sm sm:grid-cols-[110px_70px_minmax(0,1fr)_110px] sm:items-start sm:gap-3">
+                    <div key={`daily-${entry.date}`} className="report-row grid gap-2 bg-white px-4 py-3 text-sm sm:grid-cols-[110px_70px_minmax(0,1fr)_110px] sm:items-start sm:gap-3">
                       <div>
-                        <span className="text-xs font-bold uppercase text-slate-400 sm:hidden">Data</span>
+                        <span className="text-xs font-bold uppercase text-slate-600 sm:hidden">Data</span>
                         <p className="font-semibold text-slate-800">{entry.date}</p>
                       </div>
                       <div>
-                        <span className="text-xs font-bold uppercase text-slate-400 sm:hidden">Dia</span>
+                        <span className="text-xs font-bold uppercase text-slate-600 sm:hidden">Dia</span>
                         <p className="font-semibold text-slate-600">{entry.weekday}</p>
                       </div>
                       <div className="min-w-0">
-                        <span className="text-xs font-bold uppercase text-slate-400 sm:hidden">Status e detalhes</span>
+                        <span className="text-xs font-bold uppercase text-slate-600 sm:hidden">Status e detalhes</span>
                         <p className="font-bold text-slate-900">{entry.statusLabel}</p>
                         {entry.details?.map((detail) => <p key={detail} className="mt-1 break-words text-xs font-medium text-slate-500">{detail}</p>)}
                       </div>
                       <div className="sm:text-right">
-                        <span className="text-xs font-bold uppercase text-slate-400 sm:hidden">Valor final</span>
+                        <span className="text-xs font-bold uppercase text-slate-600 sm:hidden">Valor final</span>
                         <p className="font-bold text-slate-950">{formatCurrency(entry.value)}</p>
                       </div>
                     </div>
@@ -296,7 +297,7 @@ export function ExportModal({ year, month, data, rates, isOpen, onClose }: Expor
 
             <section className="mt-8">
               <h3 className="text-sm font-semibold uppercase tracking-[0.18em] text-slate-500">Resumo</h3>
-              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+              <div className="report-trio mt-4 grid gap-3 sm:grid-cols-3">
                 <SummaryMiniCard
                   emoji="🟢"
                   label="Inteiros"
@@ -349,7 +350,7 @@ export function ExportModal({ year, month, data, rates, isOpen, onClose }: Expor
         </footer>
       </div>
       {toast ? (
-        <div role="status" aria-live="polite" className={`fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-xl px-4 py-3 text-sm font-bold text-white shadow-xl ${toast.type === "success" ? "bg-emerald-600" : "bg-rose-600"}`}>
+        <div role="status" aria-live="polite" className={`pointer-events-none fixed bottom-6 left-1/2 z-[60] -translate-x-1/2 rounded-xl px-4 py-3 text-sm font-bold text-white shadow-xl ${toast.type === "success" ? "bg-emerald-600" : "bg-rose-600"}`}>
           {toast.type === "success" ? "✅" : "❌"} {toast.message}
         </div>
       ) : null}
@@ -357,13 +358,31 @@ export function ExportModal({ year, month, data, rates, isOpen, onClose }: Expor
   );
 }
 
-async function createReportPng(element: HTMLDivElement) {
+async function createReportPng(source: HTMLDivElement) {
+  const holder = document.createElement("div");
+  holder.style.cssText = "position:fixed;top:0;left:-10000px;pointer-events:none";
+  holder.setAttribute("aria-hidden", "true");
+  const copy = source.cloneNode(true) as HTMLDivElement;
+  copy.removeAttribute("id");
+  copy.classList.add("png-report");
+  holder.appendChild(copy);
+  document.body.appendChild(holder);
+  try {
+    await document.fonts.ready;
+    return await capturePng(copy);
+  } finally {
+    holder.remove();
+  }
+}
+
+async function capturePng(element: HTMLDivElement) {
+  const ratio = Math.min(2, Math.max(1, window.devicePixelRatio), 16000 / element.scrollHeight);
   try {
     const { toPng } = await import("html-to-image");
     const dataUrl = await toPng(element, {
       backgroundColor: "#ffffff",
       cacheBust: true,
-      pixelRatio: Math.min(2, Math.max(1, window.devicePixelRatio)),
+      pixelRatio: ratio,
       width: element.scrollWidth,
       height: element.scrollHeight,
       style: {
@@ -379,7 +398,7 @@ async function createReportPng(element: HTMLDivElement) {
     const { default: html2canvas } = await import("html2canvas");
     const canvas = await html2canvas(element, {
       backgroundColor: "#ffffff",
-      scale: Math.min(2, Math.max(1, window.devicePixelRatio)),
+      scale: ratio,
       useCORS: true,
       logging: false,
       width: element.scrollWidth,
@@ -453,7 +472,7 @@ function CategoryCard({
         </span>
         <p className="font-semibold text-slate-900">{title}</p>
       </div>
-      <div className="mt-3 grid gap-2 sm:grid-cols-3 sm:gap-4">
+      <div className="report-trio mt-3 grid gap-2 sm:grid-cols-3 sm:gap-4">
         <div>
           <p className="text-xs font-medium uppercase tracking-wide text-slate-500">Quantidade</p>
           <p className="mt-0.5 text-lg font-bold text-slate-900">{count}</p>
@@ -566,7 +585,7 @@ function ExportActionButton({
       onClick={onClick}
       disabled={disabled}
       title={title}
-      className={`group inline-flex h-11 items-center justify-center gap-2 rounded-xl px-3 text-sm font-semibold transition duration-200 disabled:cursor-not-allowed disabled:opacity-60 ${
+      className={`group inline-flex min-h-11 py-1 items-center justify-center gap-1 rounded-xl px-2 text-sm font-semibold transition duration-200 disabled:cursor-not-allowed disabled:opacity-60 ${
         primary
           ? "bg-slate-950 text-white shadow-lg shadow-slate-900/15 hover:-translate-y-0.5 hover:bg-slate-800"
           : "border border-slate-200 bg-white text-slate-700 hover:-translate-y-0.5 hover:border-slate-300 hover:bg-slate-50 hover:shadow-md"

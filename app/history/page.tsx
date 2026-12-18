@@ -75,7 +75,7 @@ export default function HistoryPage() {
         {months.length > 0 ? (
           <label className="relative block">
             <span className="sr-only">Buscar no histórico</span>
-            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Buscar mês, ano, motivo, observação ou feriado..." className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-5 text-sm font-semibold outline-none transition focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 dark:border-slate-800 dark:bg-slate-900" />
+            <input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Mês, ano ou palavra-chave" className="h-12 w-full rounded-2xl border border-slate-200 bg-white px-5 text-sm font-semibold outline-none transition focus:border-teal-500 focus:ring-4 focus:ring-teal-500/10 dark:border-slate-800 dark:bg-slate-900" />
           </label>
         ) : null}
         {months.length > 0 ? (
@@ -88,7 +88,7 @@ export default function HistoryPage() {
         ) : null}
 
         {filteredMonths.length > 0 ? (
-          <div className="grid gap-4">
+          <div className="grid grid-cols-1 gap-4">
             {filteredMonths.map((month) => <HistoryCard key={month.key} month={month} rates={rates} />)}
           </div>
         ) : months.length > 0 ? (
